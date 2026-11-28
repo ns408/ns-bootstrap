@@ -295,6 +295,7 @@ ns-bootstrap/
 │   ├── lib/template.sh           # process_template (bootstrap-secrets.sh)
 │   ├── lib/settings.sh           # settings: environment, then ~/.config/ns-bootstrap/settings, then profile default
 │   ├── common/install-modern-tools.sh
+│   ├── common/install-binstall-tools.sh  # Rust CLI tools on Ubuntu, from each project's own release
 │   ├── common/sync-git-pins.sh   # oh-my-zsh and plugins to their pinned commits
 │   ├── keys/*.asc                # vendored signing keys (AWS CLI, Helm)
 │   └── ubuntu/install-{ubuntu-extras,remote-desktop}.sh
