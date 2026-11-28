@@ -15,7 +15,7 @@ Tracking future improvements and automation opportunities.
 
 ## Features
 
-- [ ] **Dotfile diff preview** — `bootstrap.sh --dry-run` flag to show what would change without modifying anything
+- [x] **Dotfile diff preview** (done 2026-02-14, `f5d3a32`). `bootstrap.sh --dry-run` shows what each step would change without modifying anything, pinned by the goldens in `tests/fixtures/`
 - [ ] **Restore from backup** — `bootstrap.sh --restore <timestamp>` to roll back dotfiles from `~/.dotfiles-backup/`
 - [ ] **Profile upgrade path** — Allow upgrading from `minimal` to `developer` without re-running the full bootstrap
 - [ ] **Ubuntu SSH commit signing fallback** — When `op-ssh-sign` is absent, fall back to `ssh-keygen` (uses SSH agent) or GPG signing using the existing `pass` GPG key, rather than disabling signing entirely
@@ -25,7 +25,7 @@ Tracking future improvements and automation opportunities.
 - [x] **Supply chain audit for git-cloned plugins** — Oh-My-Zsh, its four add-on plugins and both vim plugins are pinned by full commit SHA in `packages/git-pins`, and bootstrap, `update-my-system` and each account's next shell after a pin change check out exactly those commits. `git-pin-bump.yml` proposes moving each pin monthly to the commit its branch held 14 days earlier. It goes by GitHub's push records, because commit dates can be backdated, which is why Dependabot's submodule cooldown doesn't fit here
 - [x] **Binary provenance verification** — On Ubuntu: Terraform, the AWS CLI, mise and Helm are checked against signatures from pinned keys; gitleaks against its published checksums; cargo-binstall against a pinned checksum; eza comes from a signed apt repo pinned to that one package; doggo from snap, which checks store signatures itself. atuin and the other Rust tools are release binaries fetched by cargo-binstall, and no vendor install scripts are run any more. macOS installs through Homebrew
 - [ ] **GitHub Actions for dependency scanning** — Force-pushes and rewritten history are now caught: `git-pin-bump.yml` holds a pin back and flags it when either happens. Still open: checking the pinned repos for known vulnerabilities or signs of a compromised maintainer
-- [ ] **Homebrew formula audit** — Verify all Brewfile entries install from official taps (no third-party taps with unreviewed code)
+- [x] **Homebrew formula audit** (done 2026-11-28, PR #63). Every Brewfile entry installs from Homebrew's own taps except `hashicorp/tap/terraform`: HashiCorp's own tap, reviewed and marked `trusted: true` for that one formula. Brew Bundle Check fails on any tap entry not marked trusted
 - [ ] **npm audit integration** — Even with `ignore-scripts=true`, run `npm audit` periodically on any Node projects bootstrapped by mise
 - [ ] **Shell function injection review** — Audit all `eval "$(tool init zsh)"` calls (starship, zoxide, atuin, mise, brew shellenv) for unexpected side effects; consider redirecting init output to a cached file and diffing on update
 
