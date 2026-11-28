@@ -4,7 +4,7 @@ Tracking future improvements and automation opportunities.
 
 ## GitHub Actions — Recurring Maintenance
 
-- [ ] **Brewfile staleness checker** — Monthly job to flag deprecated/removed formulae and casks (see `.github/workflows/brew-check.yml` for starting point)
+- [x] **Brewfile staleness checker** (done 2026-11-28, PR #63, `fbec51b`). Monthly `brew-check.yml` runs `scripts/check-brewfile.sh` on each profile and fails when an entry is gone, disabled, deprecated, renamed or from an untrusted tap, quoting brew's reason
 - [ ] **Oh-My-Zsh plugin version check** — Verify plugins in `.zshrc` still exist in the OMZ repo and check for renamed/deprecated plugins
 - [x] **Pinned version tracker** — Monthly `pin-check.yml` keeps one issue open while cargo-binstall's pin lags upstream (proposing attestation-verified digests) or the vendored AWS CLI key is within 60 days of expiry. Tools installed at latest (atuin, mise, doggo) have no pin to track; see Ubuntu tool drift below
 - [x] **Ubuntu tool drift** — atuin joined the other Rust tools on cargo-binstall, and `update-my-system` upgrades everything in `packages/binstall-tools.ubuntu`, the same list bootstrap installs from. Bootstrap Test runs the updater and checks it reinstalls nothing
