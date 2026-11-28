@@ -1,5 +1,7 @@
 # ns-bootstrap
 
+[![Lint](https://github.com/ns408/ns-bootstrap/actions/workflows/lint.yml/badge.svg?branch=main)](https://github.com/ns408/ns-bootstrap/actions/workflows/lint.yml)
+
 Cross-platform system bootstrap for macOS and Ubuntu 24.04, both using zsh.
 
 ## Table of Contents
