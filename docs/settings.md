@@ -41,7 +41,7 @@ These are git settings, read by the global hooks each time they run, so they can
 
 | Key | Default | Effect |
 |---|---|---|
-| `ns-bootstrap.chainRepoHooks` | `false`; `true` on work | Each global hook also runs the repository's own hook of the same name, and Git LFS's where the repository has LFS objects. |
+| `ns-bootstrap.chainRepoHooks` | `false`; `true` on work | Each global hook also runs the repository's own hook of the same name, and Git LFS's where the repository has LFS objects. Install a repository's pre-commit or prek hooks with `install-repo-hooks`, since both installers refuse while `core.hooksPath` is global. |
 | `ns-bootstrap.stripAiTrailers` | `true` | Set `false` where a repository or employer requires AI-disclosure trailers. |
 | `ns-bootstrap.pushScanners` | `true` | Set `false` to skip OSV-Scanner and Trivy on push. gitleaks always runs. |
 | `publish-boundary.gate` | unset | A publish gate for pre-push to run; see the comments in `dotfiles/git/hooks/pre-push`. |
