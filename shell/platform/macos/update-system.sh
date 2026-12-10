@@ -123,3 +123,30 @@ update-macos-install() {
   echo "Installing macOS updates (may require restart)..."
   sudo softwareupdate -i -a
 }
+
+# --- Check: is everything the profile's Brewfile lists installed? ---
+# Installs and upgrades nothing. The profile is the argument, else the one
+# remembered in ~/.config/ns-bootstrap/profile; NS_BOOTSTRAP_BREWFILE_LOCAL
+# is checked too. brew's own output is kept, so it names what is missing.
+check-brew-packages() {
+  local root="${NS_BOOTSTRAP_DIR:-${HOME}/ns-bootstrap}"
+  local lib="${root}/install/lib/settings.sh"
+  local profile="${1:-}" own="" file rc=0
+  if [[ -z "$profile" && -f "$lib" ]]; then
+    profile="$(bash -c 'source "$1"; ns_remembered_profile' _ "$lib")"
+  fi
+  if [[ -z "$profile" ]]; then
+    echo "No remembered profile. Name one: check-brew-packages minimal|developer|cloud-engineer|work" >&2
+    return 2
+  fi
+  if [[ ! -f "${root}/packages/Brewfile.${profile}" ]]; then
+    echo "No Brewfile for profile '${profile}': ${root}/packages/Brewfile.${profile}" >&2
+    return 2
+  fi
+  [[ -f "$lib" ]] && own="$(bash -c 'source "$1"; ns_setting_path NS_BOOTSTRAP_BREWFILE_LOCAL "$2"' _ "$lib" "$profile")"
+  for file in "${root}/packages/Brewfile.${profile}" ${own:+"$own"}; do
+    echo "--- ${file}"
+    HOMEBREW_BUNDLE_NO_LOCK=1 brew bundle check --verbose --no-upgrade --file="$file" || rc=1
+  done
+  return "$rc"
+}
