@@ -13,8 +13,9 @@ setup() {
     # Command position: line start, after a pipe, ;, &, ( or $(, or after
     # then, do, exec or xargs.
     local pattern="(^|[|;&(]|\\\$\\(|\\bthen|\\bdo|\\bexec|\\bxargs)[[:space:]]*(${missing})\\b"
-    run grep -rnE "$pattern" \
-        --exclude-dir=.git --exclude-dir=.github --exclude-dir=tests \
-        --exclude-dir=ubuntu "$ROOT"
+    # Comment lines may name them.
+    run bash -c 'grep -rnE "$1" --exclude-dir=.git --exclude-dir=.github \
+        --exclude-dir=tests --exclude-dir=ubuntu "$2" | grep -vE "^[^:]+:[0-9]+:[[:space:]]*#"' \
+        _ "$pattern" "$ROOT"
     [[ "$status" -eq 1 ]] || { echo "macOS lacks these until coreutils is installed; use another way:"; echo "$output"; false; }
 }
