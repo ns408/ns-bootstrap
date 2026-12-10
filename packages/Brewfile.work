@@ -19,8 +19,9 @@ brew "pre-commit"
 brew "tmux"
 brew "jq"
 
-# GNU coreutils, g-prefixed (gtimeout, gnproc, gtac...) for commands macOS
-# lacks. gnubin stays off PATH, so the BSD tools IT's scripts expect win.
+# GNU coreutils: commands macOS lacks (timeout, nproc, tac...) under their
+# own names; ones macOS has only g-prefixed (gls, gdate). gnubin stays off
+# PATH, so the BSD tools IT's scripts expect win.
 brew "coreutils"
 
 # Modern CLI tools
