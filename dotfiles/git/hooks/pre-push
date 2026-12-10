@@ -171,6 +171,8 @@ while read -r _ local_sha _ _; do
     engine="" contained=false failed=false
     if engine=$(container_engine); then
         "$engine" image inspect "$TRIVY_IMAGE" "$OSV_IMAGE" >/dev/null 2>&1 && contained=true
+        # Podman, unlike Docker, won't create a missing bind-mount source.
+        mkdir -p "$scan_cache/trivy" "$scan_cache/osv"
     fi
 
     if $want_osv; then

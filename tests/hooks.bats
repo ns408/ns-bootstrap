@@ -304,6 +304,18 @@ scannable_commit() {
     refute_grep '^podman' "$STUB_LOG"
 }
 
+@test "the scanner caches exist before a container mounts them, as Podman requires" {
+    printf '#!/usr/bin/env bash\ncase "$1" in\n    info) exit 0 ;;\n    run) for a; do case "$a" in *:/cache*) d=${a%%%%:*}; [ -d "$d" ] || { echo "podman missing $d" >> "$STUB_LOG"; exit 125; } ;; esac; done; echo "podman run" >> "$STUB_LOG" ;;\nesac\nexit 0\n' \
+        > "${HOME}/stubs/podman"
+    chmod 755 "${HOME}/stubs/podman"
+    scannable_commit
+    rm -rf "${HOME}/.cache/ns-bootstrap/scanners/trivy" "${HOME}/.cache/ns-bootstrap/scanners/osv"
+    run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    refute_grep 'missing' "$STUB_LOG"
+    [[ "$(grep -c '^podman run$' "$STUB_LOG")" -eq 2 ]]
+}
+
 @test "a stopped Podman machine counts as no engine" {
     engine podman 1
     scannable_commit
