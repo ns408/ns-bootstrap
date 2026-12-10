@@ -43,7 +43,8 @@ These are git settings, read by the global hooks each time they run, so they can
 |---|---|---|
 | `ns-bootstrap.chainRepoHooks` | `false`; `true` on work | Each global hook also runs the repository's own hook of the same name, and Git LFS's where the repository has LFS objects. |
 | `ns-bootstrap.stripAiTrailers` | `true` | Set `false` where a repository or employer requires AI-disclosure trailers. |
-| `ns-bootstrap.pushScanners` | `true` | Set `false` to skip OSV-Scanner and Trivy on push. gitleaks always runs. Trivy's database comes from Trivy's default repository unless `TRIVY_DB_REPOSITORY` is set in the environment, for example to `ghcr.io/aquasecurity/trivy-db:2` where a network blocks the default mirror. |
+| `ns-bootstrap.pushScanners` | `true` | Set `false` to skip OSV-Scanner and Trivy on push. gitleaks always runs. |
+| `ns-bootstrap.trivyDbRepository` | unset | Where Trivy downloads its vulnerability database on push, for example `ghcr.io/aquasecurity/trivy-db:2` where a network blocks Trivy's default mirror. `TRIVY_DB_REPOSITORY` in the environment wins; with neither, Trivy uses its own default. |
 | `publish-boundary.gate` | unset | A publish gate for pre-push to run; see the comments in `dotfiles/git/hooks/pre-push`. |
 
 ## Files ns-bootstrap reads and writes in your home directory

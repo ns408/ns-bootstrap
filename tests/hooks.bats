@@ -360,3 +360,45 @@ scannable_commit() {
     [[ "$(grep -c '^podman run' "$STUB_LOG")" -eq 2 ]]
     refute_grep -e 'ns-bootstrap-ca' -e 'TRIVY_DB_REPOSITORY' "$STUB_LOG"
 }
+
+# A podman stub for the refresh: images absent, so the push refreshes, and each
+# run logs the TRIVY_DB_REPOSITORY its container would be given.
+refresh_podman() {
+    printf '#!/usr/bin/env bash\ncase "$1" in\n    info) exit 0 ;;\n    image) exit 1 ;;\n    run) case " $* " in *" -e TRIVY_DB_REPOSITORY "*) echo "podman run db=[$TRIVY_DB_REPOSITORY]" ;; *) echo "podman run db=none" ;; esac >> "$STUB_LOG" ;;\nesac\nexit 0\n' \
+        > "${HOME}/stubs/podman"
+    chmod 755 "${HOME}/stubs/podman"
+    printf 'FROM scratch\n' > Dockerfile
+    git add Dockerfile
+    commit subject
+}
+
+wait_for_refresh() {
+    local lock="${HOME}/.cache/ns-bootstrap/scanners/refresh.lock" i
+    for i in $(seq 1 50); do [[ -d "$lock" ]] || break; sleep 0.1; done
+}
+
+@test "git config ns-bootstrap.trivyDbRepository sets Trivy's database repository for the refresh" {
+    refresh_podman
+    git config --global ns-bootstrap.trivyDbRepository example.test/trivy-db:2
+    run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    wait_for_refresh
+    [[ "$(grep -c '^podman run db=\[example.test/trivy-db:2\]$' "$STUB_LOG")" -eq 2 ]]
+}
+
+@test "TRIVY_DB_REPOSITORY in the environment wins over the git setting" {
+    refresh_podman
+    git config --global ns-bootstrap.trivyDbRepository example.test/from-config:2
+    TRIVY_DB_REPOSITORY=example.test/from-env:2 run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    wait_for_refresh
+    [[ "$(grep -c '^podman run db=\[example.test/from-env:2\]$' "$STUB_LOG")" -eq 2 ]]
+}
+
+@test "with neither set, Trivy keeps its own default repository" {
+    refresh_podman
+    run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    wait_for_refresh
+    [[ "$(grep -c '^podman run db=none$' "$STUB_LOG")" -eq 2 ]]
+}

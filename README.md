@@ -238,7 +238,7 @@ podman-trust-cas    # The same CAs into the Podman machine, so it can pull image
 
 The bundle takes only what macOS itself trusts for TLS: Apple's roots, CAs IT has trusted, and intermediate CAs that chain to either, since a proxy often leaves those out of what it sends. Once it exists, new login shells set `SSL_CERT_FILE` to it (unless you set one yourself), and the push scanners' background downloads use it. Java needs the PKCS12 copy: `update-ca-bundle` prints the three lines for `~/.gradle/gradle.properties`. Rerun it when IT changes certificates; delete the file to stop using it.
 
-Some proxies also block particular downloads outright (HTTP 403), which no certificate fixes. For Trivy's database, `export TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2` uses its other repository.
+Some proxies also block particular downloads outright (HTTP 403), which no certificate fixes. For the push scanners' Trivy database, `git config --global ns-bootstrap.trivyDbRepository ghcr.io/aquasecurity/trivy-db:2` uses its other repository.
 
 ### Hostname Configuration
 

@@ -132,7 +132,7 @@ refresh_in_background() {  # $1: the pushed commit
         online=(--rm --cap-drop ALL --security-opt no-new-privileges --user "$user" -e HOME=/tmp)
         # Behind a TLS-inspecting proxy the downloads need the CAs this Mac
         # trusts (update-ca-bundle). A database mirror the network blocks can
-        # be swapped with TRIVY_DB_REPOSITORY, which Trivy reads.
+        # be swapped with TRIVY_DB_REPOSITORY (see trivy_db_repository).
         ca="${NS_BOOTSTRAP_CA_BUNDLE:-$HOME/.config/ns-bootstrap/ca-bundle.pem}"
         [ -f "$ca" ] && online+=(-v "$ca:/etc/ns-bootstrap-ca.pem:ro" -e SSL_CERT_FILE=/etc/ns-bootstrap-ca.pem)
         [ -n "${TRIVY_DB_REPOSITORY:-}" ] && online+=(-e TRIVY_DB_REPOSITORY)
@@ -150,6 +150,13 @@ refresh_in_background() {  # $1: the pushed commit
         rmdir "$lock"
     ) </dev/null >"$scan_cache/refresh.log" 2>&1 &
 }
+
+# Where Trivy downloads its vulnerability database: TRIVY_DB_REPOSITORY from
+# the environment, else git config ns-bootstrap.trivyDbRepository, else
+# Trivy's own default. Exported so the background refresh and a native trivy
+# both read it; Trivy doesn't try its next repository after an HTTP 403.
+trivy_db_repository=${TRIVY_DB_REPOSITORY:-$(git config --get ns-bootstrap.trivyDbRepository 2>/dev/null)}
+[ -n "$trivy_db_repository" ] && export TRIVY_DB_REPOSITORY="$trivy_db_repository"
 
 scanned=""
 scan_lines=$lines
