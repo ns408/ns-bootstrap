@@ -62,7 +62,7 @@ For a Mac your employer manages. It installs nothing personal and nothing that n
 | `~/.npmrc`, `pip.conf` | Kept if present; otherwise ns-bootstrap's is copied in, as a file you own. |
 | Other dotfiles | Kept if present; otherwise linked. |
 | Git identity | The work name, email and signing (none, an SSH key file, 1Password or GPG) go in `~/.config/ns-bootstrap/gitconfig`, included from `~/.config/git/config`. `~/.gitconfig` is never written, and git reads it after, so IT's proxy, CA and credential settings win. 1Password is optional. |
-| Git hooks | Set in `~/.config/git/config`, and each repository's own hooks and Git LFS's still run. If IT has set `core.hooksPath`, it is left alone. |
+| Git hooks | Set in `~/.config/git/config`, and each repository's own hooks and Git LFS's still run. If IT has set `core.hooksPath`, it is left alone. `pre-commit install` and `prek install` refuse while `core.hooksPath` is global; run `install-repo-hooks` in the repository instead (arguments go to the installer). |
 | Updates | No daily agent, no analytics; `update-my-system` upgrades formulae only. |
 
 Every file that changes is backed up to `~/.dotfiles-backup/<timestamp>/` first. A second run changes nothing, and the Mac is remembered as work, so a plain `./install/bootstrap.sh` stays on it.
