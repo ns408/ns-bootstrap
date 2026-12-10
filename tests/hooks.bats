@@ -324,3 +324,39 @@ scannable_commit() {
     [[ "$output" == *"trivy: skipped, neither Docker, Podman nor trivy is available"* ]]
     refute_grep '^podman' "$STUB_LOG"
 }
+
+@test "the background refresh gives its containers the CA bundle and TRIVY_DB_REPOSITORY; scans get neither" {
+    # Images present and no database stamp, so the push scans and then
+    # refreshes; each run's arguments are logged.
+    printf '#!/usr/bin/env bash\ncase "$1" in\n    info) exit 0 ;;\n    image) exit 0 ;;\n    run) echo "podman $*" >> "$STUB_LOG" ;;\nesac\nexit 0\n' > "${HOME}/stubs/podman"
+    chmod 755 "${HOME}/stubs/podman"
+    mkdir -p "${HOME}/.config/ns-bootstrap"
+    printf 'bundle\n' > "${HOME}/.config/ns-bootstrap/ca-bundle.pem"
+    printf 'FROM scratch\n' > Dockerfile
+    printf 'version = 1\n' > uv.lock
+    git add Dockerfile uv.lock
+    commit subject
+    TRIVY_DB_REPOSITORY=example.test/trivy-db:2 run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    local lock="${HOME}/.cache/ns-bootstrap/scanners/refresh.lock" i
+    for i in $(seq 1 50); do [[ -d "$lock" ]] || break; sleep 0.1; done
+    [[ "$(grep -c '^podman run .*--network none' "$STUB_LOG")" -eq 2 ]]
+    [[ "$(grep -c '^podman run' "$STUB_LOG")" -eq 4 ]]
+    [[ "$(grep -c -- "-v ${HOME}/.config/ns-bootstrap/ca-bundle.pem:/etc/ns-bootstrap-ca.pem:ro -e SSL_CERT_FILE=/etc/ns-bootstrap-ca.pem" "$STUB_LOG")" -eq 2 ]]
+    [[ "$(grep -c -- "-e TRIVY_DB_REPOSITORY " "$STUB_LOG")" -eq 2 ]]
+    refute_grep -E -- '--network none.*(ns-bootstrap-ca|TRIVY_DB_REPOSITORY)' "$STUB_LOG"
+}
+
+@test "without a CA bundle, the refresh containers get no mount for one" {
+    printf '#!/usr/bin/env bash\ncase "$1" in\n    info) exit 0 ;;\n    image) exit 1 ;;\n    run) echo "podman $*" >> "$STUB_LOG" ;;\nesac\nexit 0\n' > "${HOME}/stubs/podman"
+    chmod 755 "${HOME}/stubs/podman"
+    printf 'FROM scratch\n' > Dockerfile
+    git add Dockerfile
+    commit subject
+    run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    local lock="${HOME}/.cache/ns-bootstrap/scanners/refresh.lock" i
+    for i in $(seq 1 50); do [[ -d "$lock" ]] || break; sleep 0.1; done
+    [[ "$(grep -c '^podman run' "$STUB_LOG")" -eq 2 ]]
+    refute_grep -e 'ns-bootstrap-ca' -e 'TRIVY_DB_REPOSITORY' "$STUB_LOG"
+}

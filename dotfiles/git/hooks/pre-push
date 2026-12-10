@@ -130,6 +130,12 @@ refresh_in_background() {  # $1: the pushed commit
     git archive "$1" | tar -x -C "$seed"
     (
         online=(--rm --cap-drop ALL --security-opt no-new-privileges --user "$user" -e HOME=/tmp)
+        # Behind a TLS-inspecting proxy the downloads need the CAs this Mac
+        # trusts (update-ca-bundle). A database mirror the network blocks can
+        # be swapped with TRIVY_DB_REPOSITORY, which Trivy reads.
+        ca="${NS_BOOTSTRAP_CA_BUNDLE:-$HOME/.config/ns-bootstrap/ca-bundle.pem}"
+        [ -f "$ca" ] && online+=(-v "$ca:/etc/ns-bootstrap-ca.pem:ro" -e SSL_CERT_FILE=/etc/ns-bootstrap-ca.pem)
+        [ -n "${TRIVY_DB_REPOSITORY:-}" ] && online+=(-e TRIVY_DB_REPOSITORY)
         if "$engine" pull -q "$TRIVY_IMAGE" && "$engine" pull -q "$OSV_IMAGE" \
             && "$engine" run "${online[@]}" -v "$scan_cache/trivy:/cache" "$TRIVY_IMAGE" \
                 --cache-dir /cache fs --scanners vuln,misconfig --disable-telemetry \

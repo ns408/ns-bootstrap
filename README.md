@@ -227,6 +227,19 @@ update-my-system     # Full — casks, mise, pinned omz and plugins, softwareupd
 update-macos-install # Manual — install macOS updates (may reboot)
 ```
 
+### Behind a TLS-inspecting proxy
+
+Some company networks re-sign HTTPS with their own CA, which IT adds to the macOS keychain. Tools that ask macOS (curl, git, gh, Homebrew, Go programs) carry on working; tools with their own CA list fail with errors like `unable to get local issuer certificate`, `UnknownIssuer` or `PKIX path building failed`: Python and uv, Java and Gradle, and anything inside a container or a Podman machine.
+
+```bash
+update-ca-bundle    # The CAs this Mac trusts for TLS → ~/.config/ns-bootstrap/ca-bundle.pem (and .p12 for Java)
+podman-trust-cas    # The same CAs into the Podman machine, so it can pull images; rerun after podman machine init
+```
+
+The bundle takes only what macOS itself trusts for TLS: Apple's roots, CAs IT has trusted, and intermediate CAs that chain to either, since a proxy often leaves those out of what it sends. Once it exists, new login shells set `SSL_CERT_FILE` to it (unless you set one yourself), and the push scanners' background downloads use it. Java needs the PKCS12 copy: `update-ca-bundle` prints the three lines for `~/.gradle/gradle.properties`. Rerun it when IT changes certificates; delete the file to stop using it.
+
+Some proxies also block particular downloads outright (HTTP 403), which no certificate fixes. For Trivy's database, `export TRIVY_DB_REPOSITORY=ghcr.io/aquasecurity/trivy-db:2` uses its other repository.
+
 ### Hostname Configuration
 
 ```bash
