@@ -23,6 +23,14 @@ export LC_ALL="en_US.UTF-8"
 # too). Override once: UV_PYTHON_DOWNLOADS=automatic uv ...
 export UV_PYTHON_DOWNLOADS=never
 
+# ─── TLS-inspecting proxy ─────────────────────────────────────
+# Once update-ca-bundle has written the CAs this Mac trusts to a file, tools
+# with their own CA list (Python, uv and other OpenSSL users) use it too.
+# Delete the file to stop; an SSL_CERT_FILE you set yourself wins.
+_ns_ca="${NS_BOOTSTRAP_CA_BUNDLE:-${HOME}/.config/ns-bootstrap/ca-bundle.pem}"
+[[ -z "${SSL_CERT_FILE:-}" && -f "$_ns_ca" ]] && export SSL_CERT_FILE="$_ns_ca"
+unset _ns_ca
+
 # ─── Go ───────────────────────────────────────────────────────
 export PATH="${HOME}/go/bin:${PATH}"
 

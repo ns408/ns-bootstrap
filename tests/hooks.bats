@@ -263,3 +263,142 @@ commit() {                 # MESSAGE
         waitpid($pid, 0); exit($? >> 8)' git commit -q --allow-empty -m subject
     [[ "$status" -eq 0 ]]
 }
+
+# Container engine stubs for the push scanners: NAME, then 0 if it is running
+# or 1 if not (docker version / podman info). run and pull are logged.
+engine() {
+    printf '#!/usr/bin/env bash\ncase "$1" in\n    version|info) exit %s ;;\n    run|pull) echo "%s $1" >> "$STUB_LOG" ;;\nesac\nexit 0\n' \
+        "$2" "$1" > "${HOME}/stubs/$1"
+    chmod 755 "${HOME}/stubs/$1"
+}
+
+# A commit with a Dockerfile and a lockfile, so both scanners want to run, and
+# a fresh database stamp, so no background refresh starts.
+scannable_commit() {
+    printf 'FROM scratch\n' > Dockerfile
+    printf 'version = 1\n' > uv.lock
+    git add Dockerfile uv.lock
+    commit subject
+    local stamps="${HOME}/.cache/ns-bootstrap/scanners/stamps"
+    mkdir -p "$stamps"
+    touch "${stamps}/$(printf '%s' "$(git rev-parse --show-toplevel)" | git hash-object --stdin)"
+}
+
+@test "with only Podman running, the push scanners run in Podman" {
+    engine podman 0
+    scannable_commit
+    run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"trivy 0"*"(pinned image in podman"* ]]
+    [[ "$(grep -c '^podman run$' "$STUB_LOG")" -eq 2 ]]
+    refute_grep -E '^podman pull|^docker' "$STUB_LOG"
+}
+
+@test "with Docker and Podman both running, the push scanners use Docker" {
+    engine docker 0
+    engine podman 0
+    scannable_commit
+    run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    [[ "$(grep -c '^docker run$' "$STUB_LOG")" -eq 2 ]]
+    refute_grep '^podman' "$STUB_LOG"
+}
+
+@test "the scanner caches exist before a container mounts them, as Podman requires" {
+    printf '#!/usr/bin/env bash\ncase "$1" in\n    info) exit 0 ;;\n    run) for a; do case "$a" in *:/cache*) d=${a%%%%:*}; [ -d "$d" ] || { echo "podman missing $d" >> "$STUB_LOG"; exit 125; } ;; esac; done; echo "podman run" >> "$STUB_LOG" ;;\nesac\nexit 0\n' \
+        > "${HOME}/stubs/podman"
+    chmod 755 "${HOME}/stubs/podman"
+    scannable_commit
+    rm -rf "${HOME}/.cache/ns-bootstrap/scanners/trivy" "${HOME}/.cache/ns-bootstrap/scanners/osv"
+    run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    refute_grep 'missing' "$STUB_LOG"
+    [[ "$(grep -c '^podman run$' "$STUB_LOG")" -eq 2 ]]
+}
+
+@test "a stopped Podman machine counts as no engine" {
+    engine podman 1
+    scannable_commit
+    run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"trivy: skipped, neither Docker, Podman nor trivy is available"* ]]
+    refute_grep '^podman' "$STUB_LOG"
+}
+
+@test "the background refresh gives its containers the CA bundle and TRIVY_DB_REPOSITORY; scans get neither" {
+    # Images present and no database stamp, so the push scans and then
+    # refreshes; each run's arguments are logged.
+    printf '#!/usr/bin/env bash\ncase "$1" in\n    info) exit 0 ;;\n    image) exit 0 ;;\n    run) echo "podman $*" >> "$STUB_LOG" ;;\nesac\nexit 0\n' > "${HOME}/stubs/podman"
+    chmod 755 "${HOME}/stubs/podman"
+    mkdir -p "${HOME}/.config/ns-bootstrap"
+    printf 'bundle\n' > "${HOME}/.config/ns-bootstrap/ca-bundle.pem"
+    printf 'FROM scratch\n' > Dockerfile
+    printf 'version = 1\n' > uv.lock
+    git add Dockerfile uv.lock
+    commit subject
+    TRIVY_DB_REPOSITORY=example.test/trivy-db:2 run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    local lock="${HOME}/.cache/ns-bootstrap/scanners/refresh.lock" i
+    for i in $(seq 1 50); do [[ -d "$lock" ]] || break; sleep 0.1; done
+    [[ "$(grep -c '^podman run .*--network none' "$STUB_LOG")" -eq 2 ]]
+    [[ "$(grep -c '^podman run' "$STUB_LOG")" -eq 4 ]]
+    [[ "$(grep -c -- "-v ${HOME}/.config/ns-bootstrap/ca-bundle.pem:/etc/ns-bootstrap-ca.pem:ro -e SSL_CERT_FILE=/etc/ns-bootstrap-ca.pem" "$STUB_LOG")" -eq 2 ]]
+    [[ "$(grep -c -- "-e TRIVY_DB_REPOSITORY " "$STUB_LOG")" -eq 2 ]]
+    refute_grep -E -- '--network none.*(ns-bootstrap-ca|TRIVY_DB_REPOSITORY)' "$STUB_LOG"
+}
+
+@test "without a CA bundle, the refresh containers get no mount for one" {
+    printf '#!/usr/bin/env bash\ncase "$1" in\n    info) exit 0 ;;\n    image) exit 1 ;;\n    run) echo "podman $*" >> "$STUB_LOG" ;;\nesac\nexit 0\n' > "${HOME}/stubs/podman"
+    chmod 755 "${HOME}/stubs/podman"
+    printf 'FROM scratch\n' > Dockerfile
+    git add Dockerfile
+    commit subject
+    run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    local lock="${HOME}/.cache/ns-bootstrap/scanners/refresh.lock" i
+    for i in $(seq 1 50); do [[ -d "$lock" ]] || break; sleep 0.1; done
+    [[ "$(grep -c '^podman run' "$STUB_LOG")" -eq 2 ]]
+    refute_grep -e 'ns-bootstrap-ca' -e 'TRIVY_DB_REPOSITORY' "$STUB_LOG"
+}
+
+# A podman stub for the refresh: images absent, so the push refreshes, and each
+# run logs the TRIVY_DB_REPOSITORY its container would be given.
+refresh_podman() {
+    printf '#!/usr/bin/env bash\ncase "$1" in\n    info) exit 0 ;;\n    image) exit 1 ;;\n    run) case " $* " in *" -e TRIVY_DB_REPOSITORY "*) echo "podman run db=[$TRIVY_DB_REPOSITORY]" ;; *) echo "podman run db=none" ;; esac >> "$STUB_LOG" ;;\nesac\nexit 0\n' \
+        > "${HOME}/stubs/podman"
+    chmod 755 "${HOME}/stubs/podman"
+    printf 'FROM scratch\n' > Dockerfile
+    git add Dockerfile
+    commit subject
+}
+
+wait_for_refresh() {
+    local lock="${HOME}/.cache/ns-bootstrap/scanners/refresh.lock" i
+    for i in $(seq 1 50); do [[ -d "$lock" ]] || break; sleep 0.1; done
+}
+
+@test "git config ns-bootstrap.trivyDbRepository sets Trivy's database repository for the refresh" {
+    refresh_podman
+    git config --global ns-bootstrap.trivyDbRepository example.test/trivy-db:2
+    run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    wait_for_refresh
+    [[ "$(grep -c '^podman run db=\[example.test/trivy-db:2\]$' "$STUB_LOG")" -eq 2 ]]
+}
+
+@test "TRIVY_DB_REPOSITORY in the environment wins over the git setting" {
+    refresh_podman
+    git config --global ns-bootstrap.trivyDbRepository example.test/from-config:2
+    TRIVY_DB_REPOSITORY=example.test/from-env:2 run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    wait_for_refresh
+    [[ "$(grep -c '^podman run db=\[example.test/from-env:2\]$' "$STUB_LOG")" -eq 2 ]]
+}
+
+@test "with neither set, Trivy keeps its own default repository" {
+    refresh_podman
+    run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    wait_for_refresh
+    [[ "$(grep -c '^podman run db=none$' "$STUB_LOG")" -eq 2 ]]
+}
