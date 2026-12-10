@@ -37,3 +37,4 @@ brew "fd"
 # Version management
 brew "mise"
 brew "uv"
+brew "direnv"
