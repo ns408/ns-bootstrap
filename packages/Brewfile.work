@@ -35,6 +35,10 @@ brew "git-delta"
 brew "ripgrep"
 brew "fd"
 
+# Cloud: the AWS CLI (Apache-2.0). Its Session Manager plugin is a cask, so
+# it belongs in your own Brewfile.
+brew "awscli"
+
 # Version management
 brew "mise"
 brew "uv"
