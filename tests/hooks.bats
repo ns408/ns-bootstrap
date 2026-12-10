@@ -263,3 +263,52 @@ commit() {                 # MESSAGE
         waitpid($pid, 0); exit($? >> 8)' git commit -q --allow-empty -m subject
     [[ "$status" -eq 0 ]]
 }
+
+# Container engine stubs for the push scanners: NAME, then 0 if it is running
+# or 1 if not (docker version / podman info). run and pull are logged.
+engine() {
+    printf '#!/usr/bin/env bash\ncase "$1" in\n    version|info) exit %s ;;\n    run|pull) echo "%s $1" >> "$STUB_LOG" ;;\nesac\nexit 0\n' \
+        "$2" "$1" > "${HOME}/stubs/$1"
+    chmod 755 "${HOME}/stubs/$1"
+}
+
+# A commit with a Dockerfile and a lockfile, so both scanners want to run, and
+# a fresh database stamp, so no background refresh starts.
+scannable_commit() {
+    printf 'FROM scratch\n' > Dockerfile
+    printf 'version = 1\n' > uv.lock
+    git add Dockerfile uv.lock
+    commit subject
+    local stamps="${HOME}/.cache/ns-bootstrap/scanners/stamps"
+    mkdir -p "$stamps"
+    touch "${stamps}/$(printf '%s' "$(git rev-parse --show-toplevel)" | git hash-object --stdin)"
+}
+
+@test "with only Podman running, the push scanners run in Podman" {
+    engine podman 0
+    scannable_commit
+    run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"trivy 0"*"(pinned image in podman"* ]]
+    [[ "$(grep -c '^podman run$' "$STUB_LOG")" -eq 2 ]]
+    refute_grep -E '^podman pull|^docker' "$STUB_LOG"
+}
+
+@test "with Docker and Podman both running, the push scanners use Docker" {
+    engine docker 0
+    engine podman 0
+    scannable_commit
+    run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    [[ "$(grep -c '^docker run$' "$STUB_LOG")" -eq 2 ]]
+    refute_grep '^podman' "$STUB_LOG"
+}
+
+@test "a stopped Podman machine counts as no engine" {
+    engine podman 1
+    scannable_commit
+    run git push -q origin main
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"trivy: skipped, neither Docker, Podman nor trivy is available"* ]]
+    refute_grep '^podman' "$STUB_LOG"
+}
