@@ -17,7 +17,11 @@ scan_secrets() {
         # shellcheck disable=SC2206  # LOG_OPTS is several arguments
         read_git=(git log -p $2)
     fi
-    { errors=$("${scan[@]}" --no-banner --no-color --redact --log-level error -v 2>&1 >&3); } 3>&2
+    # gitleaks runs git without --no-color (gitleaks#2281), and coloured output
+    # parses to nothing: force colour off for its git, after any -c already given.
+    local nocolor="'color.ui'='never' 'color.diff'='never'"
+    { errors=$(GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }$nocolor" \
+        "${scan[@]}" --no-banner --no-color --redact --log-level error -v 2>&1 >&3); } 3>&2
     rc=$?
     if [ -z "$errors" ] && [ "$rc" -le 1 ]; then return "$rc"; fi
     [ "$rc" -eq 0 ] || printf '%s\n' "$errors" >&2
