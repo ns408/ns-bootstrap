@@ -6,6 +6,7 @@
 setup() {
     ROOT="$(cd "${BATS_TEST_DIRNAME}/.." && pwd)"
     PC_REAL="$(command -v pre-commit 2>/dev/null || true)"   # found before PATH is narrowed
+    GL_REAL="$(command -v gitleaks 2>/dev/null || true)"
     TEST_HOME=$(mktemp -d)
     export HOME="$TEST_HOME" GIT_CONFIG_NOSYSTEM=1
     unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
@@ -301,4 +302,30 @@ broken_scan() {
     run git push -q origin main
     [ "$status" -ne 0 ]
     [[ "$output" == *"could not be scanned"* ]]
+}
+
+# gitleaks runs git without --no-color, and coloured output parses to nothing (gitleaks#2281).
+# The real scanner, with a key made up for each run so the repository's own scan never sees one.
+@test "colour forced on in git config does not hide a secret from the real scanner" {
+    [[ -n "$GL_REAL" ]] || skip "gitleaks not installed"
+    ln -sf "$GL_REAL" "${HOME}/stubs/gitleaks"
+    git config ns-bootstrap.pushScanners false
+    echo one > a.txt; git add a.txt; git commit -qm one; git push -q origin main
+    git config color.ui always
+    echo two > b.txt; git add b.txt
+    run git commit -qm two
+    [ "$status" -eq 0 ]
+    key="AKIA$(LC_ALL=C tr -dc 'A-Z2-7' </dev/urandom | head -c 16)"
+    printf 'aws_access_key_id = "%s"\n' "$key" > c.txt; git add c.txt
+    run git commit -qm three
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"a secret was detected"* && "$output" != *"$key"* ]]
+    git config --unset color.ui
+    run git -c color.diff=always commit -qm three
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"a secret was detected"* ]]
+    git commit -q --no-verify -m three
+    run git -c color.diff=always push -q origin main
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"flagged a secret"* ]]
 }
