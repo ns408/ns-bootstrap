@@ -20,7 +20,7 @@ fi
 gitleaks protect --staged --no-banner --redact
 ```
 
-Bypass for a specific commit: `git commit --no-verify`
+If it stops a commit wrongly, ask the owner; do not skip it.
 
 ## npm Security
 
