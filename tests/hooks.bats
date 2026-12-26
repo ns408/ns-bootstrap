@@ -315,7 +315,9 @@ broken_scan() {
     echo two > b.txt; git add b.txt
     run git commit -qm two
     [ "$status" -eq 0 ]
-    key="AKIA$(LC_ALL=C tr -dc 'A-Z2-7' </dev/urandom | head -c 16)"
+    # Built in bash: CI ignores SIGPIPE, so a "tr </dev/urandom | head" never ends.
+    local chars=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567 key=AKIA i
+    for ((i = 0; i < 16; i++)); do key+=${chars:RANDOM%32:1}; done
     printf 'aws_access_key_id = "%s"\n' "$key" > c.txt; git add c.txt
     run git commit -qm three
     [ "$status" -ne 0 ]
