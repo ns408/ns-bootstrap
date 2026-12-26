@@ -70,8 +70,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install bats and pre-commit
-        run: brew install bats-core pre-commit
+      - name: Install bats, pre-commit and gitleaks
+        run: brew install bats-core pre-commit gitleaks
 
       - name: Run tests
         run: bats tests/
