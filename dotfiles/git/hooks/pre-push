@@ -10,13 +10,12 @@
 #      hook and Git LFS's run, given the same lines (only if 1 and 2 passed).
 #
 # Installed by ns-bootstrap — applies to all repositories.
-# To bypass for a single push (only if a false positive): git push --no-verify
+# If it stops a push wrongly, the owner decides what to do; do not skip it.
 
 # Fail closed at the push boundary: refuse to push if we cannot scan.
 if ! command -v gitleaks >/dev/null 2>&1; then
     echo "BLOCKED: gitleaks not found; refusing to push unscanned commits." >&2
     echo "         install it with: brew install gitleaks" >&2
-    echo "         bypass once (only if you accept the risk): git push --no-verify" >&2
     exit 1
 fi
 
@@ -40,6 +39,7 @@ lines=$(while read -r local_ref local_sha remote_ref remote_sha; do
 done <<< "$input")
 
 # --- 1. Secrets -------------------------------------------------------------
+. "$(cd "$(dirname "$0")" && pwd)/lib/scan.sh"
 while read -r _ local_sha _ remote_sha; do
     [ -z "${local_sha:-}" ] && continue
     [ "$local_sha" = "$zero" ] && continue          # branch deletion: nothing to scan
@@ -48,12 +48,18 @@ while read -r _ local_sha _ remote_sha; do
     else
         log_opts="${remote_sha}..${local_sha}"       # update: scan only the new commits
     fi
-    if ! gitleaks detect --no-banner --redact --log-opts="$log_opts" >/dev/null 2>&1; then
-        echo "BLOCKED: gitleaks flagged a secret in commits being pushed ($log_opts)." >&2
-        echo "         inspect: gitleaks detect --log-opts='$log_opts' --verbose" >&2
-        echo "         bypass once (only if a false positive): git push --no-verify" >&2
-        status=1
-    fi
+    scan_secrets commits "$log_opts"
+    case $? in
+        0) ;;
+        1)
+            echo "BLOCKED: gitleaks flagged a secret in commits being pushed ($log_opts), shown above." >&2
+            echo "         wrong? ask the owner." >&2
+            status=1 ;;
+        *)
+            echo "BLOCKED: the commits being pushed could not be scanned for secrets ($log_opts; error above)." >&2
+            echo "         fix the error and push again. If you cannot, ask the owner." >&2
+            status=1 ;;
+    esac
 done <<< "$lines"
 
 # --- 2. Publish boundary (opt-in, kept off the repository) -------------------
@@ -70,7 +76,6 @@ if [ -n "$gate" ]; then
     if [ ! -x "$gate" ]; then
         echo "BLOCKED: publish-boundary.gate is set, but $gate is not executable;" >&2
         echo "         refusing to push unchecked." >&2
-        echo "         bypass once (only if you accept the risk): git push --no-verify" >&2
         status=1
     elif ! printf '%s\n' "$lines" | "$gate" gate pre-push --repo "$root" >&2; then
         echo "BLOCKED: the publish boundary held this push (items above)." >&2

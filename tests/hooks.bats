@@ -263,3 +263,42 @@ commit() {                 # MESSAGE
         waitpid($pid, 0); exit($? >> 8)' git commit -q --allow-empty -m subject
     [[ "$status" -eq 0 ]]
 }
+
+# gitleaks exits 0 when the git it runs fails: it scanned nothing. broken_scan makes the stub do
+# that for a repository scan; Its argument is what the scan of the lines git itself read returns.
+broken_scan() {
+    printf '#!/usr/bin/env bash\n[ "$1" = stdin ] && { cat >/dev/null; exit %s; }\necho "ERR stderr is not empty" >&2\nexit 0\n' "$1" > "${HOME}/stubs/gitleaks"
+}
+
+@test "a scan that errors is done again from git's own output, and passes when clean" {
+    broken_scan 0
+    echo one > a.txt; git add a.txt
+    run git commit -qm one
+    [ "$status" -eq 0 ]
+    run git push -q origin main
+    [ "$status" -eq 0 ]
+}
+
+@test "a scan that errors still blocks a secret, at commit and at push" {
+    echo one > a.txt; git add a.txt; git commit -qm one
+    broken_scan 9
+    echo two > b.txt; git add b.txt
+    run git commit -qm two
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"a secret was detected"* ]]
+    run git push -q origin main
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"flagged a secret"* ]]
+}
+
+@test "changes that cannot be scanned at all are blocked, and the reason is shown" {
+    echo one > a.txt; git add a.txt; git commit -qm one
+    broken_scan 1
+    echo two > b.txt; git add b.txt
+    run git commit -qm two
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"could not be scanned"* && "$output" == *"stderr is not empty"* ]]
+    run git push -q origin main
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"could not be scanned"* ]]
+}

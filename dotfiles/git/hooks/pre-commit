@@ -3,26 +3,38 @@
 # repo's own pre-commit framework if it defines one.
 #
 # Installed by ns-bootstrap; applies to all repositories.
-# To bypass for a specific commit: git commit --no-verify
+# If it stops a commit wrongly, the owner decides what to do; do not skip it.
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # 1. Secret scan. Warn (do not block) if gitleaks is absent so commits still
 #    work on machines without it; the pre-push hook is the fail-closed backstop.
 if command -v gitleaks >/dev/null 2>&1; then
-    if ! gitleaks protect --staged --no-banner --redact --log-level error -v; then
-        {
-            echo
-            echo "COMMIT BLOCKED: a secret was detected in your staged changes (finding above)."
-            echo "  Fix:      git restore --staged <file>   (or move the value into .env, which is gitignored)"
-            echo "  Override: git commit --no-verify         (discouraged; the pre-push hook and CI still scan)"
-        } >&2
-        exit 1
-    fi
+    . "$SCRIPT_DIR/lib/scan.sh"
+    scan_secrets staged
+    case $? in
+        0) ;;
+        1)
+            {
+                echo
+                echo "COMMIT BLOCKED: a secret was detected in your staged changes (finding above)."
+                echo "  Fix:   git restore --staged <file>   (or move the value into .env, which is gitignored)"
+                echo "  Wrong? Ask the owner; add '# gitleaks:allow' to the line only with their yes."
+            } >&2
+            exit 1 ;;
+        *)
+            {
+                echo
+                echo "COMMIT BLOCKED: the staged changes could not be scanned for secrets (error above)."
+                echo "  Fix the error and commit again. If you cannot, ask the owner."
+            } >&2
+            exit 1 ;;
+    esac
 else
     echo "WARNING: gitleaks not found; staged changes were NOT scanned for secrets." >&2
     echo "         install it with: brew install gitleaks" >&2
 fi
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 . "$SCRIPT_DIR/lib/chain.sh"
 
 # 2. Run the repo's pre-commit framework if configured. This lets per-repo hooks
