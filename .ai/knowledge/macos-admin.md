@@ -38,7 +38,7 @@ brew install --cask google-chrome
 rm -rf "$(brew --prefix)/Caskroom/google-chrome"
 ```
 
-The app stays in `/Applications` but Homebrew no longer tracks it.
+The app stays in `/Applications` but Homebrew no longer tracks it. `bootstrap.sh` does this for the apps in `packages/Brewfile.self-updating`; an app is listed there or in a profile's Brewfile, never both.
 
 ## launchd Scheduling
 

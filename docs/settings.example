@@ -5,6 +5,7 @@
 # --- Bootstrap and updates ---
 # NS_BOOTSTRAP_DAILY_UPDATE=off
 # NS_BOOTSTRAP_DAILY_SCOPE=formulae
+# HOMEBREW_BUNDLE_CASK_SKIP="utm vlc"
 # NS_BOOTSTRAP_BREWFILE_LOCAL=~/company/Brewfile
 # HOMEBREW_NO_ANALYTICS=1
 

@@ -18,7 +18,8 @@ A bad value stops `bootstrap.sh` with exit status 2 and names the setting.
 
 | Setting | Values | Personal default | Work default | Effect |
 |---|---|---|---|---|
-| `NS_BOOTSTRAP_EXTRA_APPS` | `on`, `off` | `on` | `off` (cannot be `on`) | The self-updating apps step (browsers, messaging, VPNs and others). |
+| `NS_BOOTSTRAP_EXTRA_APPS` | `on`, `off` | `on` | `off` (cannot be `on`) | Installs the apps in `packages/Brewfile.self-updating` (browsers, messaging, VPNs, 1Password and others), which then update themselves. |
+| `HOMEBREW_BUNDLE_CASK_SKIP` | app names, separated by spaces | unset | unset | Apps `bootstrap.sh` leaves out, from any list. It removes nothing already installed. Homebrew's own variable. |
 | `NS_BOOTSTRAP_DAILY_UPDATE` | `on`, `off` | `on` | `off` | Installs the daily update LaunchAgent, or removes it. The daily job also checks this each time it runs. |
 | `NS_BOOTSTRAP_DAILY_SCOPE` | `all`, `formulae` | `all` | `formulae` | `formulae` upgrades Homebrew formulae only, leaving casks, App Store and Microsoft apps alone, in the daily job and in `update-my-system`. |
 | `NS_BOOTSTRAP_BREWFILE_LOCAL` | a path | unset | unset | A Brewfile of your own (apps the company prefers, say), installed after the profile's. A leading `~/` is expanded. |

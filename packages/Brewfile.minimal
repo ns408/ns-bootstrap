@@ -53,28 +53,15 @@ brew "gitleaks"
 # Version management
 brew "mise"
 
-# GUI apps
-cask "1password"
+# GUI apps. Apps that update themselves are in Brewfile.self-updating
 cask "1password-cli"
-cask "brave-browser"
-cask "firefox"
-cask "ghostty"
-cask "google-chrome"
-cask "google-drive"
 cask "gpg-suite"
 cask "iina"
-cask "iterm2"
-cask "keka"
 cask "little-snitch"
-cask "microsoft-edge"
 cask "numi"
-cask "rectangle"
-cask "slack"
 cask "suspicious-package"
 cask "utm"
-cask "visual-studio-code"
 cask "vlc"
-cask "zoom"
 
 # Mac App Store
 mas "1Password for Safari", id: 1569813296

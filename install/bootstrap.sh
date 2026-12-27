@@ -315,6 +315,12 @@ if [[ "$DOTFILES_ONLY" == false ]]; then
         if [[ "$OS" == "macos" ]]; then
             BREWFILE="${PROJECT_ROOT}/packages/Brewfile.${PROFILE}"
             [[ -f "$BREWFILE" ]] && echo "  Brewfile: ${BREWFILE} ($(grep -cE '^(brew|cask|mas) ' "$BREWFILE") packages)"
+            APPS="${PROJECT_ROOT}/packages/Brewfile.self-updating"
+            if [[ "$(ns_setting NS_BOOTSTRAP_EXTRA_APPS "$PROFILE")" == on ]]; then
+                echo "  Self-updating apps: ${APPS} ($(brewfile_casks "$APPS" | wc -l | tr -d ' ') packages)"
+            fi
+            skip="$(ns_setting HOMEBREW_BUNDLE_CASK_SKIP "$PROFILE")"
+            [[ -n "$skip" ]] && echo "  Except (HOMEBREW_BUNDLE_CASK_SKIP): ${skip}"
         else
             APT_FILE="${PROJECT_ROOT}/packages/apt-packages.${PROFILE}"
             [[ -f "$APT_FILE" ]] && echo "  apt packages: ${APT_FILE} ($(wc -l < "$APT_FILE") packages)"
@@ -406,6 +412,9 @@ if [[ "$DOTFILES_ONLY" == false ]]; then
     PACKAGES_DIR="${PROJECT_ROOT}/packages"
 
     if [[ "$OS" == "macos" ]]; then
+        # Apps this Mac should not have. brew bundle reads the variable itself.
+        HOMEBREW_BUNDLE_CASK_SKIP="$(ns_setting HOMEBREW_BUNDLE_CASK_SKIP "$PROFILE")"
+        export HOMEBREW_BUNDLE_CASK_SKIP
         BREWFILE="${PACKAGES_DIR}/Brewfile.${PROFILE}"
         if [[ -f "$BREWFILE" ]]; then
             # Trust the entries the Brewfile marks trusted: true before bundling,
@@ -446,45 +455,8 @@ if [[ "$DOTFILES_ONLY" == false ]]; then
     if [[ "$OS" == "macos" && "$(ns_setting NS_BOOTSTRAP_EXTRA_APPS "$PROFILE")" == off ]]; then
         log_info "Skipping self-updating apps (NS_BOOTSTRAP_EXTRA_APPS=off)"
     elif [[ "$OS" == "macos" ]]; then
-        log_info "Installing self-updating apps (will untrack from Homebrew)..."
-        UNTRACK_CASKS=(
-            # Messaging (standalone installs, not in Brewfile)
-            "signal"
-            "whatsapp"
-            "telegram"
-            # Browsers (all have built-in auto-updaters)
-            "google-chrome"
-            "brave-browser"
-            "firefox"
-            "microsoft-edge"
-            "tor-browser"
-            # Apps with built-in auto-updaters
-            "visual-studio-code"
-            "1password"
-            "docker-desktop"
-            "google-drive"
-            "slack"
-            "zoom"
-            "microsoft-teams"
-            "microsoft-auto-update"
-            "mullvad-vpn"
-            "orbstack"
-            "ghostty"
-            "iterm2"
-            "keka"
-            "proxyman"
-            "rectangle"
-            "tunnelblick"
-        )
-        for cask in "${UNTRACK_CASKS[@]}"; do
-            if ! brew list --cask "$cask" &>/dev/null 2>&1; then
-                log_info "Installing ${cask} (will untrack after)..."
-                brew install --cask "$cask" && rm -rf "$(brew --prefix)/Caskroom/${cask}"
-                log_info "Untracked ${cask} from Homebrew (app remains in /Applications)"
-            else
-                log_info "${cask} already installed, skipping"
-            fi
-        done
+        log_info "Installing self-updating apps (Homebrew will not track them)..."
+        install_self_updating_apps "${PACKAGES_DIR}/Brewfile.self-updating"
     fi
 
     # === Step 6: Install Modern CLI Tools ===
