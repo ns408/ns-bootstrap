@@ -43,12 +43,20 @@ done <<< "$input")
 while read -r _ local_sha _ remote_sha; do
     [ -z "${local_sha:-}" ] && continue
     [ "$local_sha" = "$zero" ] && continue          # branch deletion: nothing to scan
-    if [ "${remote_sha:-$zero}" = "$zero" ]; then
-        log_opts="$local_sha --not --remotes"        # new branch: scan commits not yet on any remote
+    if [ "$(git cat-file -t "$local_sha^{}")" = blob ]; then
+        log_opts="$local_sha^{}"                     # a tag on a file: no commits, scan the file
+        scan=(blob "$log_opts")
+    elif [ "${remote_sha:-$zero}" = "$zero" ]; then
+        # New branch: scan commits not yet on this remote. Another remote may be
+        # private, or have been pushed to unscanned. A push to a bare URL, or the
+        # first to a new remote, scans the whole history.
+        log_opts="$local_sha --not --remotes=$1"
+        scan=(commits "$log_opts")
     else
         log_opts="${remote_sha}..${local_sha}"       # update: scan only the new commits
+        scan=(commits "$log_opts")
     fi
-    scan_secrets commits "$log_opts"
+    scan_secrets "${scan[@]}"
     case $? in
         0) ;;
         1)
