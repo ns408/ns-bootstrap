@@ -9,16 +9,12 @@ mkdir -p ~/.config/git/hooks
 git config --global core.hooksPath ~/.config/git/hooks
 ```
 
-Pre-commit hook for secret scanning:
+The global hooks in `dotfiles/git/hooks` scan every commit and push for secrets with gitleaks:
 
-```bash
-#!/usr/bin/env bash
-# ~/.config/git/hooks/pre-commit
-if ! command -v gitleaks &>/dev/null; then
-    exit 0  # Silently skip if not installed
-fi
-gitleaks protect --staged --no-banner --redact
-```
+| | A secret is found | The scan fails | gitleaks is missing |
+|---|---|---|---|
+| Commit | Blocked | Blocked | Allowed, with a warning |
+| Push | Blocked | Blocked | Blocked |
 
 If it stops a commit wrongly, ask the owner; do not skip it.
 
