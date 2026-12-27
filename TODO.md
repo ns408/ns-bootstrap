@@ -46,5 +46,5 @@ Source: https://www.linkedin.com/posts/alexandre-zajac_22-terminal-tools-that-99
 ## Housekeeping
 
 - [ ] **Secrets rotation reminder** — GitHub Action to open an issue quarterly reminding to rotate API tokens
-- [x] **README badge** (done 2026-12-27). The README shows the Lint workflow's status for `main`
+- [x] **README badge** (done 2026-11-29). The README shows the Lint workflow's status for `main`
 - [ ] **Bats test coverage** — Add tests for `install-modern-tools.sh`, `bootstrap-secrets.sh`, and shell functions
