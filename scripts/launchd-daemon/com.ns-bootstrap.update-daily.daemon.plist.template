@@ -7,15 +7,11 @@
   A LaunchDaemon runs on schedule regardless of who is logged in, executing
   as ${UPDATE_RUN_AS_USER} (set this to the Homebrew owner).
 
-  Install manually (see .ai docs for the full runbook):
-    sed -e "s|\${PROJECT_ROOT}|/path/to/ns-bootstrap|g" \
-        -e "s|\${HOMEBREW_PREFIX}|$(brew --prefix)|g" \
-        -e "s|\${UPDATE_RUN_AS_USER}|<brew-owner>|g" \
-        -e "s|\${UPDATE_RUN_AS_HOME}|/Users/<brew-owner>|g" \
-        this.template | sudo tee /Library/LaunchDaemons/com.ns-bootstrap.update-daily.plist
-    sudo chown root:wheel /Library/LaunchDaemons/com.ns-bootstrap.update-daily.plist
-    sudo chmod 644        /Library/LaunchDaemons/com.ns-bootstrap.update-daily.plist
-    sudo launchctl bootstrap system /Library/LaunchDaemons/com.ns-bootstrap.update-daily.plist
+  It runs a root-owned copy of update-daily.sh, never a file in the
+  repository, which the daily account can edit. A later change to
+  update-daily.sh reaches the job only when it is installed again.
+
+  Install commands: README.md, "Install the LaunchDaemon".
 -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -30,7 +26,7 @@
     <key>ProgramArguments</key>
     <array>
         <string>/bin/bash</string>
-        <string>${PROJECT_ROOT}/scripts/scheduled-update-daily.sh</string>
+        <string>/Library/Application Support/ns-bootstrap/update-daily.sh</string>
     </array>
 
     <!-- Fires daily at 07:00 and once at load; no GUI session required. -->

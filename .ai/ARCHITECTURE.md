@@ -196,8 +196,8 @@ AI tools stripped: Claude · Copilot · GPT · OpenAI · Anthropic · Gemini
 ┌─────────────────────────┐    ┌─────────────────────────┐
 │ Admin account (<admin>) │    │ Daily account (<daily>) │
 │                         │    │                         │
-│  bootstrap.sh           │    │  bootstrap.sh           │
-│  (full install)         │    │  --dotfiles-only        │
+│  bootstrap.sh --admin   │    │  bootstrap.sh           │
+│  (full install, copies) │    │  --dotfiles-only        │
 │                         │    │                         │
 │  Owns Homebrew          │    │  No package install     │
 │  Installs packages      │    │  Symlinks dotfiles      │
@@ -213,6 +213,8 @@ AI tools stripped: Claude · Copilot · GPT · OpenAI · Anthropic · Gemini
           ├── ns-bootstrap/
           └── ... (all repos)
 ```
+
+The daily account can edit the clone, so the admin must not load anything from it. `--admin` copies the clone to the admin's own `~/.local/share/ns-bootstrap/` and links to that; the LaunchDaemon runs a root-owned script outside the clone. See README, "Two-Account Setup".
 
 ---
 
@@ -256,8 +258,8 @@ split), the daily LaunchAgent never fires. Use the opt-in LaunchDaemon instead:
 scripts/launchd-daemon/com.ns-bootstrap.update-daily.daemon.plist.template
 ```
 
-It runs on schedule as the brew owner regardless of who is logged in (header
-comment in the template has the install commands). `bootstrap` warns when it
+It runs on schedule as the brew owner regardless of who is logged in (install
+commands: README, "Install the LaunchDaemon"). `bootstrap` warns when it
 detects this mismatch, and removes orphaned update agents left by a prior
 install or a project rename.
 
@@ -332,7 +334,8 @@ ns-bootstrap/
 │   ├── check-scanner-pins.sh             # proposes scanner bumps for Pin Check
 │   ├── check-brewfile.sh                 # fails Brew Bundle Check on stale entries
 │   ├── launchd/*.plist.template          # daily LaunchAgent (default)
-│   └── launchd-daemon/*.daemon.plist.template  # opt-in LaunchDaemon (multi-account)
+│   ├── launchd-daemon/*.daemon.plist.template  # opt-in LaunchDaemon (multi-account)
+│   └── launchd-daemon/update-daily.sh    # its standalone script, installed root-owned
 ├── tests/*.bats                  # bats unit tests
 ├── tests/fixtures/               # goldens: rendered gitconfigs, dry-run output
 ├── .gitleaksignore               # reviewed gitleaks false positives in history

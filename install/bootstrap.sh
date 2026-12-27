@@ -6,6 +6,7 @@
 #   ./bootstrap.sh                          # Full install (admin): packages + dotfiles + secrets
 #   ./bootstrap.sh --dotfiles-only          # Dotfiles only (non-admin): symlinks + oh-my-zsh + secrets
 #   ./bootstrap.sh --relink                 # Re-point symlinks + machine config (after moving the repo)
+#   ./bootstrap.sh --admin [--relink]       # Admin of a two-account Mac: own copies, no links into the clone
 #   ./bootstrap.sh --dry-run                # Preview what would be installed (no changes)
 #   ./bootstrap.sh --profile minimal --yes  # Non-interactive install (for CI)
 set -euo pipefail
@@ -17,17 +18,21 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 # Parse flags
 DOTFILES_ONLY=false
 RELINK=false
+ADMIN=false
 DRY_RUN=false
 AUTO_CONFIRM=false
 PROFILE=""
 PROFILES="minimal developer cloud-engineer work"
 
 usage() {
-    echo "Usage: $0 [--dotfiles-only] [--relink] [--dry-run] [--profile NAME] [--yes]"
+    echo "Usage: $0 [--dotfiles-only] [--relink] [--admin] [--dry-run] [--profile NAME] [--yes]"
     echo ""
     echo "  --dotfiles-only   Skip package installation (for non-admin accounts)"
     echo "  --relink          Re-point dotfile symlinks and machine config, then exit"
     echo "                    (run from each account after moving the repo)"
+    echo "  --admin           Copy what the shell loads into a folder this account owns, and"
+    echo "                    link to that, never into the clone (combines with the above;"
+    echo "                    on by itself for a macOS admin when the clone is another account's)"
     echo "  --dry-run         Preview what would be installed (no changes made)"
     echo "  --profile NAME    Set profile: ${PROFILES// /, }"
     echo "  --yes, -y         Skip confirmation prompts (for CI/automation)"
@@ -48,6 +53,7 @@ while [[ $# -gt 0 ]]; do
         # Relinking is a subset of dotfiles-only: it reuses that flag to skip
         # package installation, then exits once the symlinks are re-pointed.
         --relink) RELINK=true; DOTFILES_ONLY=true ;;
+        --admin) ADMIN=true ;;
         --dry-run) DRY_RUN=true ;;
         --yes|-y) AUTO_CONFIRM=true ;;
         --profile)
@@ -106,6 +112,23 @@ if [[ "$PROFILE" == work ]]; then
         log_error "The work profile is for a company-managed Mac; there is no ${OS} version."
         exit 2
     fi
+fi
+
+# The admin account of a two-account Mac must not load files the daily account
+# can edit, so there the clone is copied, not linked, even without --admin.
+ADMIN_COPY="${HOME}/.local/share/ns-bootstrap"
+if [[ "$ADMIN" == true && "$IS_WORK" == true ]]; then
+    log_error "--admin does not combine with the work profile."
+    exit 2
+elif [[ "$ADMIN" == false && "$IS_WORK" == false && -d "$ADMIN_COPY" && "$PROJECT_ROOT" != "$ADMIN_COPY" ]]; then
+    # Once in admin mode, a run without the flag must not link back to the clone.
+    ADMIN=true
+    log_info "Admin mode: this account has its own copy in ${ADMIN_COPY}"
+elif [[ "$ADMIN" == false && "$IS_WORK" == false && "$OS" == macos ]] \
+    && owned_by_another "$PROJECT_ROOT" \
+    && dseditgroup -o checkmember -m "$(whoami)" admin &>/dev/null; then
+    ADMIN=true
+    log_info "Admin mode: ${PROJECT_ROOT} belongs to another account"
 fi
 
 remember_work() {
@@ -298,6 +321,10 @@ if [[ "$DOTFILES_ONLY" == false ]]; then
         fi
         echo "  Modern CLI tools via install-modern-tools.sh"
         echo ""
+        if [[ "$ADMIN" == true ]]; then
+            echo "Would copy: ${PROJECT_ROOT} -> ${ADMIN_COPY} (this account's own)"
+            echo ""
+        fi
         echo "Would symlink:"
         for f in .zshrc .zprofile .vimrc .inputrc .gitignore_global .tmux.conf .config/starship.toml .npmrc .config/atuin/config.toml .config/pip/pip.conf; do
             echo "  ~/${f}"
@@ -490,13 +517,17 @@ else
         echo ""
         echo "OS: ${OS}"
         echo ""
+        if [[ "$ADMIN" == true ]]; then
+            echo "Would copy: ${PROJECT_ROOT} -> ${ADMIN_COPY} (this account's own)"
+            echo ""
+        fi
         echo "Would symlink:"
         for f in .zshrc .zprofile .vimrc .inputrc .gitignore_global .tmux.conf .config/starship.toml .npmrc .config/atuin/config.toml .config/pip/pip.conf; do
             echo "  ~/${f}"
         done
         echo ""
         echo "Would configure:"
-        echo "  NS_BOOTSTRAP_DIR=${PROJECT_ROOT} in ~/.config/ns-bootstrap/config"
+        echo "  NS_BOOTSTRAP_DIR=$([[ "$ADMIN" == true ]] && echo "$ADMIN_COPY" || echo "$PROJECT_ROOT") in ~/.config/ns-bootstrap/config"
         echo "  Global git hooks (gitleaks pre-commit + pre-push, AI-trailer stripping)"
         if [[ "$RELINK" == false ]]; then
             echo "  oh-my-zsh + custom plugins"
@@ -508,6 +539,37 @@ else
     fi
     log_info "Dotfiles-only mode: skipping package installation"
     [[ "$IS_WORK" == true ]] && remember_work
+fi
+
+# Backup directory for this run (created on first backup). symlink_file
+# (install/lib/dotfiles.sh) reads these and updates BACKUP_CREATED.
+# shellcheck disable=SC2034
+BACKUP_DIR="${HOME}/.dotfiles-backup/$(date +%Y%m%d%H%M%S)"
+# shellcheck disable=SC2034
+BACKUP_CREATED=false
+LINKS_CHANGED=0
+
+# === Admin copy ===
+# From here on PROJECT_ROOT is the admin's own copy, so the links, the machine
+# config, the git hooks and the secrets step all come from it, not the clone.
+CLONE_ROOT="$PROJECT_ROOT"
+if [[ "$ADMIN" == true ]]; then
+    log_step "Copying ns-bootstrap for the admin account..."
+    # Before anything is written: a linked folder here would send the copy, or
+    # the git hooks, into someone else's files.
+    if ! foreign="$(foreign_paths "${ADMIN_FOLDERS[@]}")"; then
+        log_error "These folders must be this account's own. Replace them, then run again:"
+        echo "$foreign"
+        log_error "Nothing was changed."
+        exit 1
+    fi
+    if [[ "$PROJECT_ROOT" != "$ADMIN_COPY" ]]; then
+        install_admin_copy "$PROJECT_ROOT" "$ADMIN_COPY"
+        PROJECT_ROOT="$ADMIN_COPY"
+    fi
+    if [[ "$OS" == macos ]]; then
+        remove_foreign_agents "${HOME}/Library/LaunchAgents"
+    fi
 fi
 
 # === Global git hooks (secrets scan + AI trailer stripping) ===
@@ -548,7 +610,18 @@ else
     fi
 
     # === Mark shared repo as git safe.directory (for two-account setup) ===
-    if ! git config --global --get-all safe.directory 2>/dev/null | grep -qF "$PROJECT_ROOT"; then
+    # Not for the admin: trusting the daily account's clone lets that clone's
+    # git config name programs for the admin's git to run.
+    if [[ "$ADMIN" == true ]]; then
+        if git config --global --fixed-value --unset-all safe.directory "$CLONE_ROOT" 2>/dev/null; then
+            log_info "Removed ${CLONE_ROOT} from git safe.directory"
+        fi
+        trusted="$(git config --global --get-all safe.directory 2>/dev/null || true)"
+        if [[ -n "$trusted" ]]; then
+            log_warn "Your git still trusts these safe.directory entries; remove any that another account can write:"
+            echo "$trusted"
+        fi
+    elif ! git config --global --get-all safe.directory 2>/dev/null | grep -qF "$PROJECT_ROOT"; then
         log_info "Adding ${PROJECT_ROOT} to git safe.directory..."
         git config --global --add safe.directory "$PROJECT_ROOT"
     fi
@@ -570,12 +643,13 @@ if [[ ! -f "$NS_BOOTSTRAP_CONFIG_FILE" ]]; then
 NS_BOOTSTRAP_DIR="${PROJECT_ROOT}"
 EOF
     log_info "Written: ${NS_BOOTSTRAP_CONFIG_FILE}"
-elif grep -q '^NS_BOOTSTRAP_DIR=' "$NS_BOOTSTRAP_CONFIG_FILE"; then
+elif grep -qE '^[[:space:]]*(export[[:space:]]+)?NS_BOOTSTRAP_DIR=' "$NS_BOOTSTRAP_CONFIG_FILE"; then
     # A stale value here is silent: .zshrc sources the loader behind an [[ -f ]]
     # guard, so a moved repo just makes every shell function disappear.
-    current_dir="$(sed -n 's/^NS_BOOTSTRAP_DIR="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$NS_BOOTSTRAP_CONFIG_FILE")"
+    # Every line that sets it, exported or not: in the shell, the last one wins.
+    current_dir="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?NS_BOOTSTRAP_DIR="?([^"]*)"?$/\2/p' "$NS_BOOTSTRAP_CONFIG_FILE")"
     if [[ "$current_dir" != "$PROJECT_ROOT" ]]; then
-        sed -i.bak "s|^NS_BOOTSTRAP_DIR=.*|NS_BOOTSTRAP_DIR=\"${PROJECT_ROOT}\"|" "$NS_BOOTSTRAP_CONFIG_FILE"
+        sed -i.bak -E "s|^([[:space:]]*(export[[:space:]]+)?)NS_BOOTSTRAP_DIR=.*|\1NS_BOOTSTRAP_DIR=\"${PROJECT_ROOT}\"|" "$NS_BOOTSTRAP_CONFIG_FILE"
         rm -f "${NS_BOOTSTRAP_CONFIG_FILE}.bak"
         log_info "Updated NS_BOOTSTRAP_DIR: ${current_dir} -> ${PROJECT_ROOT}"
     fi
@@ -589,14 +663,6 @@ fi
 
 # === Step 7: Symlink Dotfiles ===
 log_step "Step 6: Symlinking dotfiles..."
-
-# Backup directory for this run (created on first backup). symlink_file
-# (install/lib/dotfiles.sh) reads these and updates BACKUP_CREATED.
-# shellcheck disable=SC2034
-BACKUP_DIR="${HOME}/.dotfiles-backup/$(date +%Y%m%d%H%M%S)"
-# shellcheck disable=SC2034
-BACKUP_CREATED=false
-LINKS_CHANGED=0
 
 # The other dotfiles: on a work Mac, one that is already there stays.
 link_dotfile() {   # SRC DEST
@@ -684,6 +750,21 @@ if [[ -f "${PROJECT_ROOT}/dotfiles/pip/pip.conf" ]]; then
     fi
     if [[ "$OS" == "macos" && -d "${HOME}/Library/Application Support/pip" ]]; then
         log_warn "pip reads ~/Library/Application Support/pip/pip.conf on this Mac, so ${PIP_CONF_DIR}/pip.conf has no effect"
+    fi
+fi
+
+# The point of admin mode, checked rather than assumed. Covers files bootstrap
+# does not manage, such as ~/.zshrc.local.
+if [[ "$ADMIN" == true ]]; then
+    if ! foreign="$(foreign_paths "${ADMIN_FILES[@]}")"; then
+        log_error "Not finished: this account still loads files another account controls. Replace these with your own copies, then run again:"
+        echo "$foreign"
+        exit 1
+    fi
+    log_info "Checked: startup, git, vim, tmux, npm and pip files are all this account's own"
+    DAEMON_PLIST="${NS_BOOTSTRAP_DAEMON_PLIST:-/Library/LaunchDaemons/com.ns-bootstrap.update-daily.plist}"
+    if [[ -f "$DAEMON_PLIST" ]] && ! grep -qF '<string>/Library/Application Support/ns-bootstrap/update-daily.sh</string>' "$DAEMON_PLIST"; then
+        log_warn "The installed update LaunchDaemon runs another script. Reinstall it: README.md, Install the LaunchDaemon."
     fi
 fi
 

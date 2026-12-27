@@ -28,6 +28,7 @@ cd ~/ns-bootstrap
 ./install/bootstrap.sh                  # Full install (admin)
 ./install/bootstrap.sh --dotfiles-only  # Dotfiles only (non-admin)
 ./install/bootstrap.sh --relink         # Re-point symlinks after moving the repo
+./install/bootstrap.sh --admin          # Admin account of a two-account Mac: own copies, no links into the clone
 ./install/bootstrap.sh --dry-run        # Preview what would be installed
 ```
 
@@ -152,7 +153,7 @@ Run `modern-tools-help` for a full reference.
 
 Both macOS and Ubuntu use zsh with the same stack:
 
-- **Framework:** Oh-My-Zsh (plugins, completions, git aliases). Oh-My-Zsh, its add-on plugins and the vim plugins are checked out at commits pinned in `packages/git-pins`. A monthly workflow proposes moving each pin to the commit its upstream branch held 14 days earlier, by GitHub's push records, and holds back any repository whose branch was force-pushed. After you merge a bump and `git pull` the clone, each account applies the new pins the next time it opens a shell.
+- **Framework:** Oh-My-Zsh (plugins, completions, git aliases). Oh-My-Zsh, its add-on plugins and the vim plugins are checked out at commits pinned in `packages/git-pins`. A monthly workflow proposes moving each pin to the commit its upstream branch held 14 days earlier, by GitHub's push records, and holds back any repository whose branch was force-pushed. After you merge a bump and `git pull` the clone, each account applies the new pins the next time it opens a shell (an [admin account](#two-account-setup) runs `--admin --relink` first).
 - **Prompt:** Starship (Rust-based, cross-shell, context-aware)
 - **History:** Atuin (SQLite-backed, fuzzy search, encrypted sync)
 - **Enhancements:** zsh-autosuggestions, zsh-syntax-highlighting, fzf-tab
@@ -185,24 +186,31 @@ sudo chmod -R +a \
 **Bootstrap workflow:**
 
 ```bash
-# 1. As admin account — full install (packages + dotfiles + secrets)
-./install/bootstrap.sh
+# 1. As admin account: full install (packages + dotfiles + secrets), as copies
+./install/bootstrap.sh --admin
 
 # 2. As daily account — dotfiles only (symlinks + oh-my-zsh + secrets)
 ./install/bootstrap.sh --dotfiles-only
 ```
+
+**Admin mode:** the daily account can edit the clone, so anything the admin loads from it lets a program running as the daily account run code as the admin. `--admin` copies what the shell loads to `~/.local/share/ns-bootstrap/`, owned by the admin, and links the dotfiles, `NS_BOOTSTRAP_DIR` and the git hooks to that copy. It also takes the clone out of the admin's git `safe.directory` and removes an update agent that ran the clone's script. It turns itself on when a macOS admin runs bootstrap from a clone another account owns.
+
+- **Taking an update:** the copy does not follow the clone. After pulling, read the changes, then run `./install/bootstrap.sh --admin --relink` from the admin account. It lists the files that differ from the last copy and moves that copy to `~/.dotfiles-backup/`. It stops with an error if a startup, git, vim, tmux, npm or pip file still leads to another account.
+- **What is left:** that command runs the clone's own `bootstrap.sh` as the admin, so review the clone before each run, or run it from a clone the admin fetched for itself.
+- **Checking it:** as the admin, this lists every file a login shell sources; none should be in the daily account's home.
+
+  ```bash
+  zsh -o SOURCE_TRACE -lic exit 2>&1 | sed -n 's/^+\(.*\):[0-9]*> <sourcetrace>.*/\1/p' | sort -u | while read -r f; do realpath "$f"; done
+  ```
 
 **Moving the repo:** every account carries its own symlinks into the repo, so moving the clone orphans each of them. Run the relink **from each account** — an account cannot see, let alone repair, links inside another account's `700` directories (`~/.config/atuin/` is one), and a dangling link makes tools that create their config on first run fail with a confusing `No such file or directory`.
 
 ```bash
 # 1. Move the clone, then from the new location, once per account:
 ./install/bootstrap.sh --relink   # re-points symlinks + NS_BOOTSTRAP_DIR, no prompts
+#    (admin account: --admin --relink; a LaunchDaemon installed as below does not use the clone)
 
-# 2. If the LaunchDaemon is in use, re-render it with the new path (admin account):
-sudo launchctl bootout system/com.ns-bootstrap.update-daily
-#    re-install from scripts/launchd-daemon/*.daemon.plist.template (see its header)
-
-# 3. Open a new login shell in each account to confirm it starts clean.
+# 2. Open a new login shell in each account to confirm it starts clean.
 ```
 
 ### Scheduled Updates
@@ -211,11 +219,30 @@ On macOS, bootstrap installs one scheduled job (launchd). On Ubuntu there is non
 
 | Schedule | What | Requires |
 |----------|------|----------|
-| 07:00 daily | `update-brew-daily`: Homebrew formulae only | No interaction |
+| 07:00 daily | Homebrew formulae, and casks unless `NS_BOOTSTRAP_DAILY_SCOPE=formulae` | No interaction |
 
 `update-my-system` (casks, mise, App Store, `softwareupdate`) is **on demand**: nothing schedules it, so run it yourself when you are at the machine. The App Store and macOS updates need an active GUI session, some casks prompt for sudo, and macOS installs can reboot. Pinned oh-my-zsh and plugins don't depend on it: each account applies new pins the next time it opens a shell.
 
 **Two accounts:** the default daily job is a LaunchAgent in `~/Library/LaunchAgents/`, and a LaunchAgent only runs while its owner is logged in to the GUI. If the account that owns Homebrew is not your daily login, as in the two-account setup above, install the LaunchDaemon from `scripts/launchd-daemon/` instead. It runs as the Homebrew owner whoever is logged in, and bootstrap warns when it detects this mismatch.
+
+<a id="install-the-launchdaemon"></a>
+**Install the LaunchDaemon:** the job runs a root-owned copy of `scripts/launchd-daemon/update-daily.sh` in `/Library/Application Support/ns-bootstrap/`, which loads nothing from the clone. It still follows `NS_BOOTSTRAP_DAILY_UPDATE` and `NS_BOOTSTRAP_DAILY_SCOPE` in the Homebrew owner's `~/.config/ns-bootstrap/settings`. From the admin account, run `--admin --relink` first, so that these files come from the admin's own copy and cannot change between reading and installing. Read `update-daily.sh` and the plist template there, then (run them again to install a later version):
+
+```bash
+cd ~/.local/share/ns-bootstrap
+dir="/Library/Application Support/ns-bootstrap"
+plist=/Library/LaunchDaemons/com.ns-bootstrap.update-daily.plist
+sudo launchctl bootout system/com.ns-bootstrap.update-daily   # an error here means it was not loaded
+sudo install -d -o root -g wheel -m 755 "$dir"
+sudo install -o root -g wheel -m 755 scripts/launchd-daemon/update-daily.sh "$dir/update-daily.sh"
+sed -e "s|\${HOMEBREW_PREFIX}|$(brew --prefix)|g" \
+    -e "s|\${UPDATE_RUN_AS_USER}|$(whoami)|g" \
+    -e "s|\${UPDATE_RUN_AS_HOME}|${HOME}|g" \
+    scripts/launchd-daemon/com.ns-bootstrap.update-daily.daemon.plist.template | sudo tee "$plist" > /dev/null
+sudo chown root:wheel "$plist" && sudo chmod 644 "$plist"
+sudo launchctl enable system/com.ns-bootstrap.update-daily
+sudo launchctl bootstrap system "$plist"   # runs the update once now, then daily at 07:00
+```
 
 **Note:** `mas` (Mac App Store) and `softwareupdate` require an active Aqua/GUI session and will not work via `su` or SSH.
 
