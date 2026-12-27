@@ -19,6 +19,11 @@ brew "pre-commit"
 brew "tmux"
 brew "jq"
 
+# GNU coreutils: commands macOS lacks (timeout, nproc, tac...) under their
+# own names; ones macOS has only g-prefixed (gls, gdate). gnubin stays off
+# PATH, so the BSD tools IT's scripts expect win.
+brew "coreutils"
+
 # Modern CLI tools
 brew "starship"
 brew "atuin"
@@ -30,6 +35,11 @@ brew "git-delta"
 brew "ripgrep"
 brew "fd"
 
+# Cloud: the AWS CLI (Apache-2.0). Its Session Manager plugin is a cask, so
+# it belongs in your own Brewfile.
+brew "awscli"
+
 # Version management
 brew "mise"
 brew "uv"
+brew "direnv"

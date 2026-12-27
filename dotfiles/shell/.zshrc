@@ -27,6 +27,14 @@ plugins=(
   copybuffer                # Ctrl+O copies command line to clipboard
 )
 
+# A plugin that wraps a tool loads only where the tool is installed: the work
+# profile has none of these but direnv, and direnv's plugin warns without it.
+for _p in aws:aws terraform:terraform kubectl:kubectl docker:docker docker-compose:docker direnv:direnv; do
+  (( $+commands[${_p#*:}] )) || plugins=(${plugins:#${_p%%:*}})
+done
+unset _p
+# end of plugin selection (tests/zshrc-plugins.bats reads up to here)
+
 # oh-my-zsh and its plugins follow the commits pinned in packages/git-pins,
 # so oh-my-zsh must not pull master on its own. A shell started after a
 # pin bump is pulled applies it; this .zshrc's resolved path gives the repo.

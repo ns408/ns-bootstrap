@@ -57,7 +57,7 @@ For a Mac your employer manages. It installs nothing personal and nothing that n
 
 | | |
 |---|---|
-| Packages | `packages/Brewfile.work`: 18 open-source formulae from homebrew/core (git, gh, gitleaks, pre-commit, git-lfs, the modern CLI tools, mise, uv). No casks, App Store apps, taps, messaging, VPN or scanning tools. Add the company's preferred apps with `NS_BOOTSTRAP_BREWFILE_LOCAL`. |
+| Packages | `packages/Brewfile.work`: 21 open-source formulae from homebrew/core (git, gh, gitleaks, pre-commit, git-lfs, coreutils, the modern CLI tools, awscli, mise, uv, direnv). No casks, App Store apps, taps, messaging, VPN or scanning tools. Add the company's preferred apps with `NS_BOOTSTRAP_BREWFILE_LOCAL`. |
 | `~/.zshrc`, `~/.zprofile` | One marked block at the top sources ns-bootstrap's; the lines already there run after it, so where both set something, the company's wins. |
 | `~/.npmrc`, `pip.conf` | Kept if present; otherwise ns-bootstrap's is copied in, as a file you own. |
 | Other dotfiles | Kept if present; otherwise linked. |
@@ -157,7 +157,7 @@ Both macOS and Ubuntu use zsh with the same stack:
 - **History:** Atuin (SQLite-backed, fuzzy search, encrypted sync)
 - **Enhancements:** zsh-autosuggestions, zsh-syntax-highlighting, fzf-tab
 
-**Python:** pip refuses to install outside a virtualenv (`dotfiles/pip/pip.conf`, linked into `~/.config/pip/`); override a single command with `PIP_REQUIRE_VIRTUALENV=0`. An existing `pip.conf` of your own is kept, not replaced. uv is set never to download a Python of its own (`UV_PYTHON_DOWNLOADS=never`); override with `UV_PYTHON_DOWNLOADS=automatic`.
+**Python:** pip refuses to install outside a virtualenv (`dotfiles/pip/pip.conf`, linked into `~/.config/pip/`); override a single command with `PIP_REQUIRE_VIRTUALENV=0`. An existing `pip.conf` of your own is kept, not replaced. uv is set never to download a Python of its own (`UV_PYTHON_DOWNLOADS=never`); override with `UV_PYTHON_DOWNLOADS=automatic`. A repository that pins a Python you don't have fails `uv sync` with *No interpreter found*; install that version once from its folder with `UV_PYTHON_DOWNLOADS=manual uv python install`, which reads its `.python-version`, and uv uses it from then on.
 
 Ubuntu specifics: zsh is installed via apt and set as the default shell via `usermod`.
 Dotfiles used: `dotfiles/shell/.zshrc.ubuntu` and `dotfiles/shell/.zprofile.ubuntu`
@@ -225,7 +225,10 @@ To run updates manually:
 update-brew-daily    # Quick — formulae only
 update-my-system     # Full — casks, mise, pinned omz and plugins, softwareupdate list
 update-macos-install # Manual — install macOS updates (may reboot)
+check-brew-packages  # Check — is everything the profile's Brewfile lists installed?
 ```
+
+`check-brew-packages` installs and upgrades nothing. It checks the remembered profile's Brewfile (or the profile you name, e.g. `check-brew-packages developer`) and your own `NS_BOOTSTRAP_BREWFILE_LOCAL`, and exits non-zero if anything is missing.
 
 ### Hostname Configuration
 
