@@ -48,10 +48,23 @@ jobs:
           shellcheck --severity=warning "${files[@]}"
 
   zsh-syntax:
+    # main requires this check by name. It only parses, so it needs no Mac: those
+    # runners are scarce, and Bootstrap Test's macOS job parses the startup files.
     name: Zsh Syntax Check
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Install zsh
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q zsh
+          zsh --version
+
+      - name: Check that a broken file is caught
+        run: |
+          echo 'if true; then' > "$RUNNER_TEMP/broken.zsh"
+          if zsh -n "$RUNNER_TEMP/broken.zsh"; then echo "zsh -n passed a broken file"; exit 1; fi
 
       - name: Check .zshrc syntax
         run: zsh -n dotfiles/shell/.zshrc
