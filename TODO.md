@@ -8,7 +8,7 @@ Tracking future improvements and automation opportunities.
 - [ ] **Oh-My-Zsh plugin version check** — Verify plugins in `.zshrc` still exist in the OMZ repo and check for renamed/deprecated plugins
 - [x] **Pinned version tracker** — Monthly `pin-check.yml` keeps one issue open while cargo-binstall's pin lags upstream (proposing attestation-verified digests) or the vendored AWS CLI key is within 60 days of expiry. Tools installed at latest (atuin, mise, doggo) have no pin to track; see Ubuntu tool drift below
 - [x] **Ubuntu tool drift** — atuin joined the other Rust tools on cargo-binstall, and `update-my-system` upgrades everything in `packages/binstall-tools.ubuntu`, the same list bootstrap installs from. Bootstrap Test runs the updater and checks it reinstalls nothing
-- [ ] **apt package audit** — Validate `apt-packages.*` lists against Ubuntu 24.04 package index, flag removed or renamed packages
+- [x] **apt package audit** (covered, 2026-11-29). Bootstrap Test installs every Ubuntu profile on `ubuntu:24.04` on the 1st and 15th of each month, and bootstrap installs each `apt-packages.*` list in one `apt install` under `set -euo pipefail`, so a removed or renamed package fails that run. apt publishes no deprecation notice to warn on earlier
 - [ ] **Starship config validator** — Check `starship.toml` modules against the latest Starship schema for deprecated keys
 - [ ] **ShellCheck severity escalation** — Gradually tighten ShellCheck from `warning` to `info` as issues are resolved
 - [ ] **macOS version compatibility** — Test bootstrap on latest macOS runner to catch Homebrew/Xcode CLI tools changes early
