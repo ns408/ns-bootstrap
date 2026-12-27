@@ -227,6 +227,17 @@ jobs:
           if grep -q "applying" /tmp/zsh.log; then
             echo "the first shell re-applied pins that bootstrap had just applied"; exit 1
           fi
+          # This runner loads only .zshrc.ubuntu. Check that every plugin the
+          # macOS .zshrc names exists at the pinned commit too, so a bump that
+          # drops or renames one fails here, not in the next shell on the Mac.
+          omz=/home/testuser/.oh-my-zsh
+          for p in $(awk '/^plugins=\(/ {f=1; next} f && /^\)/ {exit} f && NF && $1 !~ /^#/ {print $1}' dotfiles/shell/.zshrc); do
+            if [ -d "$omz/plugins/$p" ] || [ -d "$omz/custom/plugins/$p" ]; then
+              echo "ok   macOS plugin $p"
+            else
+              echo "FAIL macOS plugin $p is not in oh-my-zsh at the pinned commit"; status=1
+            fi
+          done
           exit "${status:-0}"
 
       # How a merged bump reaches an account: once the clone holds the new pin
