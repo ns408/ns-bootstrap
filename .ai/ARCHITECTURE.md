@@ -169,7 +169,10 @@ Every commit on every repo
 │                               pinned, offline containers where Docker runs
 ├── prepare-commit-msg        ← strip AI trailers (early)
 ├── commit-msg                ← strip AI trailers (final)
-└── lib/strip-ai-trailers.sh  ← shared helper sourced by the message hooks
+└── lib/                      ← helpers the hooks source
+    ├── scan.sh               ← the gitleaks scan, for pre-commit and pre-push
+    ├── chain.sh              ← runs the repository's own hooks and Git LFS's
+    └── strip-ai-trailers.sh  ← for the message hooks
 
 A repository that sets its own core.hooksPath replaces these hooks entirely
 (git uses one hooks folder), so it loses the gitleaks scans. Keep repos on the

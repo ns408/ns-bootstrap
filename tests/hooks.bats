@@ -304,24 +304,40 @@ broken_scan() {
     [[ "$output" == *"could not be scanned"* ]]
 }
 
-# gitleaks runs git without --no-color, and coloured output parses to nothing (gitleaks#2281).
-# The real scanner, with a key made up for each run so the repository's own scan never sees one.
-@test "colour forced on in git config does not hide a secret from the real scanner" {
+# The real scanner, and a key made up for each run so the repository's own scan never sees one.
+# Built in bash: CI ignores SIGPIPE, so a "tr </dev/urandom | head" never ends.
+real_scanner() {
     [[ -n "$GL_REAL" ]] || skip "gitleaks not installed"
     ln -sf "$GL_REAL" "${HOME}/stubs/gitleaks"
     git config ns-bootstrap.pushScanners false
+    local chars=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567 i
+    KEY=AKIA
+    for ((i = 0; i < 16; i++)); do KEY+=${chars:RANDOM%32:1}; done
+    SECRET="aws_access_key_id = \"$KEY\""
+}
+
+push_blocked() {           # git push arguments
+    run git push -q "$@"
+    [[ "$status" -ne 0 && "$output" == *"flagged a secret"* && "$output" != *"$KEY"* ]]
+}
+
+commit_blocked() {
+    run git commit -qm secret
+    [[ "$status" -ne 0 && "$output" == *"a secret was detected"* && "$output" != *"$KEY"* ]]
+}
+
+# gitleaks runs git without --no-color, and coloured output parses to nothing (gitleaks#2281).
+@test "colour forced on in git config does not hide a secret from the real scanner" {
+    real_scanner
     echo one > a.txt; git add a.txt; git commit -qm one; git push -q origin main
     git config color.ui always
     echo two > b.txt; git add b.txt
     run git commit -qm two
     [ "$status" -eq 0 ]
-    # Built in bash: CI ignores SIGPIPE, so a "tr </dev/urandom | head" never ends.
-    local chars=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567 key=AKIA i
-    for ((i = 0; i < 16; i++)); do key+=${chars:RANDOM%32:1}; done
-    printf 'aws_access_key_id = "%s"\n' "$key" > c.txt; git add c.txt
+    echo "$SECRET" > c.txt; git add c.txt
     run git commit -qm three
     [ "$status" -ne 0 ]
-    [[ "$output" == *"a secret was detected"* && "$output" != *"$key"* ]]
+    [[ "$output" == *"a secret was detected"* && "$output" != *"$KEY"* ]]
     git config --unset color.ui
     run git -c color.diff=always commit -qm three
     [ "$status" -ne 0 ]
@@ -330,4 +346,82 @@ broken_scan() {
     run git -c color.diff=always push -q origin main
     [ "$status" -ne 0 ]
     [[ "$output" == *"flagged a secret"* ]]
+}
+
+@test "a secret in the first commit is blocked with log.showRoot off" {
+    real_scanner
+    git config log.showRoot false
+    echo "$SECRET" > a.txt; git add a.txt; git commit -q --no-verify -m one
+    push_blocked origin main
+}
+
+@test "a secret added in a merge commit is blocked, and a clean merge is not" {
+    real_scanner
+    echo one > a.txt; git add a.txt; git commit -qm one; git push -q origin main
+    git checkout -q -b side; echo side > a.txt; git commit -qam side
+    git checkout -q main; echo main > a.txt; git commit -qam main
+    run git merge -q side
+    [ "$status" -ne 0 ]                             # a conflict, resolved by hand
+    echo both > a.txt; git add a.txt; git commit -qm merge
+    git push -q origin main
+    git checkout -q -b more; echo more > m.txt; git add m.txt; git commit -qm more
+    git checkout -q main; git merge -q --no-ff --no-commit more
+    echo "$SECRET" > evil.txt; git add evil.txt; git commit -q --no-verify -m evil
+    push_blocked origin main
+}
+
+@test "a secret already on another remote is still blocked" {
+    real_scanner
+    git init -q --bare "${HOME}/other.git"; git remote add other "${HOME}/other.git"
+    echo "$SECRET" > a.txt; git add a.txt; git commit -q --no-verify -m one
+    git push -q --no-verify other main
+    push_blocked origin main
+}
+
+@test "a tag on a file is scanned: a secret is blocked, a clean one is not" {
+    real_scanner
+    git tag clean "$(echo hello | git hash-object -w --stdin)"
+    git push -q origin clean
+    git tag secret "$(echo "$SECRET" | git hash-object -w --stdin)"
+    push_blocked origin secret
+}
+
+@test ".gitattributes cannot hide a secret: binary, or a textconv that prints nothing" {
+    real_scanner
+    printf '*.dat binary\n*.conv diff=hide\n' > .gitattributes
+    git config diff.hide.textconv 'sh -c true'
+    git add .gitattributes; git commit -qm attributes; git push -q origin main
+    local ext
+    for ext in dat conv; do
+        echo "$SECRET" > "a.$ext"; git add "a.$ext"
+        commit_blocked
+        git commit -q --no-verify -m secret
+        push_blocked origin main
+        git reset -q --hard origin/main
+    done
+}
+
+@test "a secret in UTF-16 or beside a NUL byte is blocked, and named; other binary files pass" {
+    real_scanner
+    head -c 200000 /dev/urandom > "random data.bin"; printf 'caf\303\251 and plain words' | iconv -f UTF-8 -t UTF-16 > notes.txt
+    git add "random data.bin" notes.txt; git commit -qm clean; git push -q origin main
+    local kind
+    for kind in UTF-16LE UTF-16BE nul; do
+        if [ "$kind" = nul ]; then printf 'x\0\n%s\n' "$SECRET"; else echo "$SECRET" | iconv -t "$kind"; fi > "my file.txt"
+        git add "my file.txt"
+        commit_blocked
+        [[ "$output" == *"my file.txt"* ]]
+        git commit -q --no-verify -m secret
+        push_blocked origin main
+        git reset -q --hard origin/main
+    done
+}
+
+@test "the repository's own pre-push still gets the remote's name and address" {
+    git config --global ns-bootstrap.chainRepoHooks true
+    git config --global ns-bootstrap.pushScanners false
+    repo_hook pre-push 'echo "args: $*" >> "$STUB_LOG"'
+    commit subject
+    git push -q origin main
+    grep -qx "args: origin ${HOME}/remote.git" "$STUB_LOG"
 }

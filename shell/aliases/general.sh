@@ -60,3 +60,7 @@ function mysql_connect_tunneled() {
 
 # MySQL client path (Homebrew on Apple Silicon)
 [[ -d "/opt/homebrew/opt/mysql-client/bin" ]] && export PATH="/opt/homebrew/opt/mysql-client/bin:$PATH"
+
+# oh-my-zsh's git plugin defines gwip: it stages everything and commits with
+# --no-verify, so the secret scan never runs.
+unalias gwip 2>/dev/null || true
