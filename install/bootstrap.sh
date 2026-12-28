@@ -144,6 +144,13 @@ check_settings_or_exit() {   # PROFILE
         log_error "Settings come from the environment, then ${NS_BOOTSTRAP_SETTINGS_FILE}."
         exit 2
     fi
+    # A Brewfile is Ruby that brew runs as this account.
+    local own; own="$(ns_setting_path NS_BOOTSTRAP_BREWFILE_LOCAL "$1")"
+    if [[ "$ADMIN" == true && -n "$own" ]] && { owned_by_another "$own" \
+        || [[ -n "$(find -L "$own" -maxdepth 0 \( -perm -g+w -o -perm -o+w \))" ]]; }; then
+        log_error "NS_BOOTSTRAP_BREWFILE_LOCAL: another account can change ${own}. Use a copy this account owns."
+        exit 2
+    fi
 }
 
 # On a work Mac, Homebrew must already be there and be this account's own.

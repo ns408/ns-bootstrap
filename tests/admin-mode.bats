@@ -246,3 +246,23 @@ linked_folder() {   # FOLDER: refused before anything is written
     [[ "$output" == *"${COPY}/shell/loader.sh"* ]]
     [[ "$output" != *"${ROOT}/"* ]]
 }
+
+@test "a mise config linked from elsewhere stops admin mode" {
+    mkdir -p "${TEST_HOME}/.config/mise" "${BATS_TEST_TMPDIR}/o"
+    echo '[settings]' > "${BATS_TEST_TMPDIR}/o/c.toml"
+    ln -s "${BATS_TEST_TMPDIR}/o/c.toml" "${TEST_HOME}/.config/mise/config.toml"
+    bootstrap --admin --relink
+    [[ "$status" -ne 0 ]]
+    [[ "$output" == *".config/mise/config.toml"* ]]
+}
+
+@test "admin mode refuses a Brewfile others can write, and takes a private one" {
+    mkdir -p "${TEST_HOME}/.config/ns-bootstrap"
+    echo 'brew "jq"' > "${TEST_HOME}/own.Brewfile"; chmod 666 "${TEST_HOME}/own.Brewfile"
+    echo 'NS_BOOTSTRAP_BREWFILE_LOCAL=~/own.Brewfile' > "${TEST_HOME}/.config/ns-bootstrap/settings"
+    bootstrap --admin --profile minimal --dry-run
+    [[ "$status" -eq 2 && "$output" == *"another account can change"* ]]
+    chmod 600 "${TEST_HOME}/own.Brewfile"
+    bootstrap --admin --profile minimal --dry-run
+    [[ "$status" -eq 0 ]]
+}

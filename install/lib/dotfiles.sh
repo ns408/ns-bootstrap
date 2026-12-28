@@ -75,11 +75,11 @@ foreign_paths() {          # PATH...
 # Folders bootstrap writes through, and files a login shell, git, vim, tmux,
 # npm or pip loads.
 # shellcheck disable=SC2034  # read by the caller
-ADMIN_FOLDERS=(.config .config/git .config/git/hooks .config/pip .config/atuin .config/ns-bootstrap .local .local/share)
+ADMIN_FOLDERS=(.config .config/git .config/git/hooks .config/pip .config/atuin .config/mise .config/mise/conf.d .config/ns-bootstrap .local .local/share)
 # shellcheck disable=SC2034
 ADMIN_FILES=(.zshenv .zprofile .zshrc .zlogin .zshrc.local .oh-my-zsh .fzf.zsh .inputrc .vimrc .vim .tmux.conf .npmrc
     .gitconfig .gitignore_global .config/git/config .config/git/hooks .config/starship.toml .config/atuin/config.toml
-    .config/pip/pip.conf .config/ns-bootstrap/config .config/ns-bootstrap/settings .local/share/ns-bootstrap)
+    .config/pip/pip.conf .config/mise .config/mise/config.toml .config/mise/conf.d .config/ns-bootstrap/config .config/ns-bootstrap/settings .local/share/ns-bootstrap)
 
 # Copy the parts of the clone at SRC that are used after bootstrap to DEST,
 # writable by this account only. Prints what differs from the last copy, which
