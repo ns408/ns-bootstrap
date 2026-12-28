@@ -33,3 +33,8 @@ brew "fd"
 # Version management
 brew "mise"
 brew "uv"
+
+# Containers: Podman (Apache-2.0 and GPL-3.0), with no subscription to buy,
+# unlike Docker Desktop at a large company. Installs the client only:
+# podman machine init creates its Linux VM when you first need one.
+brew "podman"
