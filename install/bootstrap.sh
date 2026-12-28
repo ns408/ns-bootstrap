@@ -185,7 +185,7 @@ work_dry_run() {
     echo ""
     echo "Settings (environment, then ${NS_BOOTSTRAP_SETTINGS_FILE}, then the work default):"
     for key in NS_BOOTSTRAP_EXTRA_APPS NS_BOOTSTRAP_DAILY_UPDATE NS_BOOTSTRAP_DAILY_SCOPE NS_BOOTSTRAP_BREWFILE_LOCAL HOMEBREW_NO_ANALYTICS \
-               NS_BOOTSTRAP_SECRETS_PROVIDER NS_BOOTSTRAP_OP_VAULT NS_BOOTSTRAP_OP_ACCOUNT NS_BOOTSTRAP_GIT_SIGNING; do
+               NS_BOOTSTRAP_SECRETS_PROVIDER NS_BOOTSTRAP_OP_VAULT NS_BOOTSTRAP_OP_ACCOUNT NS_BOOTSTRAP_GIT_SIGNING NS_BOOTSTRAP_GIT_CONFIG_MODE; do
         echo "  ${key}=$(ns_setting "$key" work) ($(ns_setting_source "$key" work))"
     done
     echo ""
@@ -229,11 +229,20 @@ work_dry_run() {
     echo "  (Search paths such as PATH add up and are not listed; oh-my-zsh's own aliases are not checked.)"
     echo ""
     echo ""
-    echo "Git identity: the work name and email (and signing, if chosen) go in"
-    echo "  ~/.config/ns-bootstrap/gitconfig, included from ~/.config/git/config."
-    echo "  ~/.gitconfig is left alone and read after it, so whatever it sets wins."
-    if [[ -f "${HOME}/.gitconfig" ]] && git config --file "${HOME}/.gitconfig" --get user.email >/dev/null 2>&1; then
-        echo "  ~/.gitconfig already sets user.email, so that address, not the work one, is used."
+    if [[ "$RELINK" == true ]]; then
+        echo "Git identity: unchanged (--relink)."
+    elif [[ "$(ns_setting NS_BOOTSTRAP_GIT_CONFIG_MODE work)" == external ]]; then
+        echo "Git identity: externally managed; existing identity configuration is left alone."
+    else
+        echo "Git identity: the work name and email (and signing, if chosen) go in"
+        echo "  ~/.config/ns-bootstrap/gitconfig, included from ~/.config/git/config."
+        echo "  ~/.gitconfig is left alone and read after it, so whatever it sets wins."
+        if [[ -f "${HOME}/.gitconfig" ]] && git config --file "${HOME}/.gitconfig" --get user.email >/dev/null 2>&1; then
+            echo "  ~/.gitconfig already sets user.email, so that address, not the work one, is used."
+        fi
+        if ! problem="$(ns_check_managed_git_identity 2>&1)"; then
+            echo "  Identity setup would stop: ${problem}"
+        fi
     fi
     echo ""
     local hooks
@@ -254,6 +263,12 @@ if [[ "$IS_WORK" == true ]]; then
     if [[ "$DRY_RUN" == true ]]; then
         work_dry_run
         exit 0
+    fi
+    if [[ "$RELINK" == false && "$AUTO_CONFIRM" == true \
+        && "$(ns_setting NS_BOOTSTRAP_GIT_CONFIG_MODE work)" == managed \
+        && -n "$(ns_setting NS_BOOTSTRAP_GIT_NAME work)" \
+        && -n "$(ns_setting NS_BOOTSTRAP_GIT_EMAIL work)" ]]; then
+        ns_check_managed_git_identity || exit 2
     fi
 fi
 
@@ -331,7 +346,11 @@ if [[ "$DOTFILES_ONLY" == false ]]; then
         echo "  - Install the work packages (packages/Brewfile.work) via brew"
         echo "  - Source ns-bootstrap from the top of ~/.zshrc and ~/.zprofile, keeping their lines"
         echo "  - Add the other dotfiles only where you have none (see --dry-run)"
-        echo "  - Set up the work git identity in ~/.config/ns-bootstrap/gitconfig, leaving ~/.gitconfig alone"
+        if [[ "$(ns_setting NS_BOOTSTRAP_GIT_CONFIG_MODE work)" == external ]]; then
+            echo "  - Leave the externally managed work git identity alone"
+        else
+            echo "  - Set up the work git identity in ~/.config/ns-bootstrap/gitconfig, leaving ~/.gitconfig alone"
+        fi
         echo "  - Install git hooks via ~/.config/git/config, running each repository's own too,"
         echo "    unless IT has set a hooks path"
     else
@@ -718,7 +737,9 @@ fi
 if [[ "$IS_WORK" == true ]]; then
     log_step "Step 7: Work git identity..."
     WORK_SECRETS="${PROJECT_ROOT}/secrets/work-secrets.sh"
-    if [[ "$AUTO_CONFIRM" == true ]]; then
+    if [[ "$(ns_setting NS_BOOTSTRAP_GIT_CONFIG_MODE work)" == external ]]; then
+        log_info "Git identity is externally managed; skipping work identity setup."
+    elif [[ "$AUTO_CONFIRM" == true ]]; then
         if [[ -n "$(ns_setting NS_BOOTSTRAP_GIT_NAME work)" && -n "$(ns_setting NS_BOOTSTRAP_GIT_EMAIL work)" ]]; then
             bash "$WORK_SECRETS" --yes || log_warn "The work git identity was not set up; see above. Run later: ${WORK_SECRETS}"
         else

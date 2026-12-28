@@ -7,7 +7,7 @@ setup() {
     export HOME="$TEST_HOME"
     unset NS_BOOTSTRAP_SETTINGS_FILE NS_BOOTSTRAP_PROFILE_FILE
     unset NS_BOOTSTRAP_EXTRA_APPS NS_BOOTSTRAP_DAILY_UPDATE NS_BOOTSTRAP_DAILY_SCOPE \
-          NS_BOOTSTRAP_BREWFILE_LOCAL HOMEBREW_NO_ANALYTICS
+          NS_BOOTSTRAP_BREWFILE_LOCAL HOMEBREW_NO_ANALYTICS NS_BOOTSTRAP_GIT_CONFIG_MODE
     mkdir -p "${HOME}/.config/ns-bootstrap"
     SETTINGS="${HOME}/.config/ns-bootstrap/settings"
     source "${BATS_TEST_DIRNAME}/../install/lib/settings.sh"
@@ -82,6 +82,16 @@ EOF
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"NS_BOOTSTRAP_SECRETS_PROVIDER must be none or 1password"* ]]
     [[ "$output" == *"NS_BOOTSTRAP_GIT_SIGNING must be none, ssh-file, 1password or gpg"* ]]
+}
+
+@test "work Git configuration mode defaults to managed and rejects unknown modes" {
+    [[ "$(ns_setting NS_BOOTSTRAP_GIT_CONFIG_MODE work)" == managed ]]
+    echo 'NS_BOOTSTRAP_GIT_CONFIG_MODE=external' > "$SETTINGS"
+    run ns_settings_check work
+    [[ "$status" -eq 0 ]]
+    echo 'NS_BOOTSTRAP_GIT_CONFIG_MODE=unexpected' > "$SETTINGS"
+    run ns_settings_check work
+    [[ "$status" -eq 1 && "$output" == *"NS_BOOTSTRAP_GIT_CONFIG_MODE must be managed or external"* ]]
 }
 
 @test "the shell's secrets functions use the vault setting, and Personal without one" {

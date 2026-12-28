@@ -34,6 +34,7 @@ Settings (environment, then @HOME@/.config/ns-bootstrap/settings, then the work 
   NS_BOOTSTRAP_OP_VAULT=Personal (default)
   NS_BOOTSTRAP_OP_ACCOUNT= (default)
   NS_BOOTSTRAP_GIT_SIGNING=none (default)
+  NS_BOOTSTRAP_GIT_CONFIG_MODE=managed (default)
 
 
 Dotfiles (nothing of yours is moved or replaced; a file that changes is backed up first):

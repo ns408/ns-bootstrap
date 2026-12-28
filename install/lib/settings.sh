@@ -32,6 +32,7 @@ _ns_setting_default() {   # KEY PROFILE
         NS_BOOTSTRAP_OP_VAULT:*)        echo Personal ;;
         NS_BOOTSTRAP_SECRETS_PROVIDER:work) echo none ;;
         NS_BOOTSTRAP_GIT_SIGNING:work)  echo none ;;
+        NS_BOOTSTRAP_GIT_CONFIG_MODE:work) echo managed ;;
         *)                              echo "" ;;
     esac
 }
@@ -73,6 +74,17 @@ ns_setting_source() {     # KEY [PROFILE]: environment, settings or default
     echo "${r%% *}"
 }
 
+# Inspect effective includes without printing their paths or values.
+ns_check_managed_git_identity() {
+    local status=0
+    git -C "$HOME" config --includes --get-regexp '^includeif\..*\.path$' >/dev/null 2>&1 || status=$?
+    case "$status" in
+        0) echo "Found conditional Git includes; set NS_BOOTSTRAP_GIT_CONFIG_MODE=external to manage identity routing yourself." >&2; return 2 ;;
+        1) return 0 ;;
+        *) echo "cannot inspect Git configuration; resolve the Git configuration error before setting up the work identity." >&2; return 2 ;;
+    esac
+}
+
 # Prints one line per invalid setting for PROFILE; returns 1 if any.
 ns_settings_check() {     # PROFILE
     local profile="$1" key value bad=0
@@ -98,6 +110,10 @@ ns_settings_check() {     # PROFILE
         value="$(ns_setting NS_BOOTSTRAP_GIT_SIGNING work)"
         case "$value" in none|ssh-file|1password|gpg) ;;
             *) echo "NS_BOOTSTRAP_GIT_SIGNING must be none, ssh-file, 1password or gpg, not '${value}'"; bad=1 ;;
+        esac
+        value="$(ns_setting NS_BOOTSTRAP_GIT_CONFIG_MODE work)"
+        case "$value" in managed|external) ;;
+            *) echo "NS_BOOTSTRAP_GIT_CONFIG_MODE must be managed or external, not '${value}'"; bad=1 ;;
         esac
     fi
     if [[ "$profile" == work && "$(ns_setting NS_BOOTSTRAP_EXTRA_APPS work)" == on ]]; then
