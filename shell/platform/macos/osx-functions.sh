@@ -29,12 +29,6 @@ function mac_address_view() {
   sudo ifconfig en0 | awk '/ether/{print $2}'
 }
 
-function mac_address_change() {
-  sudo /System/Library/PrivateFrameworks/Apple80211.framework/Resources/airport -z
-  sudo ifconfig en0 ether "$(openssl rand -hex 6 | sed 's/\(..\)/\1:/g; s/./0/2; s/.$//')"
-  networksetup -detectnewhardware
-}
-
 function mac_address_reset() {
   if [[ -z "${MAC_ADDRESS:-}" ]]; then
     echo "No stored MAC address found. Add it to ~/.config/ns-bootstrap/config:"

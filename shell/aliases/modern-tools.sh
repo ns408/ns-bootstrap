@@ -66,9 +66,7 @@ alias lsg='eza -lah --icons --git'        # With git status
 # alias ping='gping'
 # alias oldping='command ping'
 
-# Use httpie instead of curl (simpler syntax, better output)
-alias http='httpie'
-alias https='httpie https://'
+# HTTPie (instead of curl) installs its own http and https commands, so no alias
 
 # === Git ===
 
@@ -190,7 +188,7 @@ Navigation:
 Network:
   doggo <domain>            - DNS lookup (DoH/DoT/DoQ support)
   gping <host>              - Ping with graph
-  httpie <url>              - HTTP client
+  http <url>                - HTTP client (HTTPie)
 
 Git:
   git diff                  - Uses delta pager automatically
