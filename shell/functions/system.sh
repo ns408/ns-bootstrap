@@ -21,7 +21,7 @@ download_youtube() {
   input="$1"
   echo $input
   if [[ "$input" == "video" || "$input" == "audio" ]]; then
-    while read list; do "youtube-${input}" $list; done < "${Y_queue}"
+    while read list; do "youtube_${input}" $list; done < "${Y_queue}"
   else
     echo -e "\nUse either 'audio' or 'video' and '-k' to keep video after audio download"
   fi
@@ -79,13 +79,6 @@ function activate_venv {
   local VENV=$1
   local VENV_DIR="${DATA_DIR}/virtualenvs"
   source "${VENV_DIR}/${VENV}/bin/activate"
-}
-
-# Mount ext filesystem (macOS with fuse-ext2)
-function mount_ext {
-  local MNT_DIR="${DATA_DIR}/mnt"
-  test -d "$MNT_DIR" || mkdir -p "$MNT_DIR"
-  sudo "$(brew --prefix 2>/dev/null || echo /opt/homebrew)/bin/fuse-ext2" -o ro "$1" "$MNT_DIR"
 }
 
 # NFS mount

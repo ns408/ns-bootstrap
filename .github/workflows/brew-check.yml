@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [minimal, developer, cloud-engineer, work]
+        profile: [minimal, developer, cloud-engineer, work, self-updating]
     steps:
       - uses: actions/checkout@v7
 

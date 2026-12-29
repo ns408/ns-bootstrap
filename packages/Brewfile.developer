@@ -82,34 +82,19 @@ brew "ffmpeg"
 # Languages
 brew "go"
 
-# GUI apps (minimal + dev-specific)
-cask "1password"
+# GUI apps (minimal + dev-specific). Apps that update themselves are in Brewfile.self-updating
 cask "1password-cli"
-cask "brave-browser"
-cask "docker-desktop"
 cask "drawio"
-cask "firefox"
-cask "ghostty"
-cask "google-chrome"
-cask "google-drive"
 cask "gpg-suite"
 cask "iina"
 cask "imageoptim"
-cask "iterm2"
-cask "keka"
 cask "little-snitch"
 cask "maccy"
-cask "microsoft-edge"
 cask "numi"
-cask "orbstack"
 cask "pearcleaner"
-cask "rectangle"
-cask "slack"
 cask "suspicious-package"
 cask "utm"
-cask "visual-studio-code"
 cask "vlc"
-cask "zoom"
 
 # Mac App Store
 mas "1Password for Safari", id: 1569813296

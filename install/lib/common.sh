@@ -97,3 +97,29 @@ trust_brewfile_entries() {  # BREWFILE
         fi
     done < "$1"
 }
+
+# === Self-Updating Apps (macOS) ===
+brewfile_casks() {  # BREWFILE: its cask names, one per line
+    sed -nE 's/^cask "([^"]+)".*/\1/p' "$1"
+}
+
+# Installs each app, then removes Homebrew's record of it, so only the app's
+# own updater touches it. Leaves out the names in HOMEBREW_BUNDLE_CASK_SKIP,
+# which brew bundle honours for the profile's Brewfile but brew install does not.
+install_self_updating_apps() {  # BREWFILE
+    local cask prefix casks
+    prefix="$(brew --prefix)"
+    mapfile -t casks < <(brewfile_casks "$1")
+    for cask in "${casks[@]}"; do
+        if [[ " ${HOMEBREW_BUNDLE_CASK_SKIP:-} " == *" ${cask} "* ]]; then
+            log_info "Skipping ${cask} (HOMEBREW_BUNDLE_CASK_SKIP)"
+        elif brew list --cask "$cask" &>/dev/null; then
+            log_info "${cask} already installed, skipping"
+        elif brew install --cask "$cask"; then
+            rm -rf "${prefix:?}/Caskroom/${cask:?}"
+            log_info "Installed ${cask}; it updates itself from now on"
+        else
+            log_warn "Homebrew did not install ${cask} (is the app already there?)"
+        fi
+    done
+}
