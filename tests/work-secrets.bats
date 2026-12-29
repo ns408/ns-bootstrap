@@ -50,6 +50,128 @@ lookup() {                 # KEY: what git resolves for this HOME, with a clean 
     (cd "$TEST_HOME" && env -i HOME="$TEST_HOME" PATH="/usr/bin:/bin" GIT_CONFIG_NOSYSTEM=1 git config --get "$1")
 }
 
+setup_identity_routing() {
+    local config="${TEST_HOME}/.config/git/config" gitdir_base
+    mkdir -p "${TEST_HOME}/.config/git" "${TEST_HOME}/fictional/alpha/project" \
+        "${TEST_HOME}/fictional/beta/project" "${TEST_HOME}/fictional/other/project"
+    gitdir_base="$(cd "$TEST_HOME" && pwd -P)"
+    git config --file "$config" user.name "Example Person"
+    git config --file "$config" user.useConfigOnly true
+    git config --file "$config" "includeIf.gitdir:${gitdir_base}/fictional/alpha/.path" "${TEST_HOME}/.config/git/public"
+    git config --file "$config" "includeIf.gitdir:${gitdir_base}/fictional/beta/.path" "${TEST_HOME}/.config/git/work"
+    git config --file "${TEST_HOME}/.config/git/public" user.email public@example.invalid
+    git config --file "${TEST_HOME}/.config/git/work" user.email work@example.invalid
+    for repo in "${TEST_HOME}/fictional/alpha/project" "${TEST_HOME}/fictional/beta/project" \
+        "${TEST_HOME}/fictional/other/project"; do
+        env -i HOME="$TEST_HOME" PATH="/usr/bin:/bin" GIT_CONFIG_NOSYSTEM=1 git init -q "$repo"
+    done
+}
+
+repo_email() {
+    env -i HOME="$TEST_HOME" PATH="/usr/bin:/bin" GIT_CONFIG_NOSYSTEM=1 \
+        git -C "$1" config --get user.email
+}
+
+@test "managed work identity refuses existing conditional routing before changing files" {
+    setup_identity_routing
+    cp "${TEST_HOME}/.config/git/config" "${TEST_HOME}/before"
+    secrets
+    [[ "$status" -ne 0 && "$output" == *"conditional Git includes"* ]]
+    cmp "${TEST_HOME}/before" "${TEST_HOME}/.config/git/config"
+    [[ ! -e "$WORK_FILE" ]]
+    [[ "$(repo_email "${TEST_HOME}/fictional/alpha/project")" == public@example.invalid ]]
+    [[ "$(repo_email "${TEST_HOME}/fictional/beta/project")" == work@example.invalid ]]
+    run repo_email "${TEST_HOME}/fictional/other/project"
+    [[ "$status" -eq 1 ]]
+}
+
+@test "externally managed work identity preserves folder routing and does not create config" {
+    setup_identity_routing
+    cp "${TEST_HOME}/.config/git/config" "${TEST_HOME}/before"
+    run env -i HOME="$TEST_HOME" PATH="${STUBS}:/usr/bin:/bin" GIT_CONFIG_NOSYSTEM=1 \
+        NS_BOOTSTRAP_GIT_CONFIG_MODE=external bash "${ROOT}/secrets/work-secrets.sh" --yes < /dev/null
+    [[ "$status" -eq 0 && "$output" == *"externally managed"* ]]
+    cmp "${TEST_HOME}/before" "${TEST_HOME}/.config/git/config"
+    [[ ! -e "$WORK_FILE" ]]
+    [[ "$(repo_email "${TEST_HOME}/fictional/alpha/project")" == public@example.invalid ]]
+    [[ "$(repo_email "${TEST_HOME}/fictional/beta/project")" == work@example.invalid ]]
+    run repo_email "${TEST_HOME}/fictional/other/project"
+    [[ "$status" -eq 1 ]]
+}
+
+@test "external mode leaves an existing managed file untouched" {
+    setup_identity_routing
+    mkdir -p "$(dirname "$WORK_FILE")"
+    printf '[user]\n\temail = retained@example.invalid\n' > "$WORK_FILE"
+    git config --file "${TEST_HOME}/.config/git/config" --add include.path "$WORK_FILE"
+    cp "$WORK_FILE" "${TEST_HOME}/before"
+    cp "${TEST_HOME}/.config/git/config" "${TEST_HOME}/config-before"
+    op_stub 0
+    secrets NS_BOOTSTRAP_GIT_CONFIG_MODE=external NS_BOOTSTRAP_SECRETS_PROVIDER=1password
+    [[ "$status" -eq 0 && "$output" == *"externally managed"* ]]
+    cmp "${TEST_HOME}/before" "$WORK_FILE"
+    cmp "${TEST_HOME}/config-before" "${TEST_HOME}/.config/git/config"
+    [[ ! -e "$STUB_LOG" ]]
+}
+
+@test "externally managed routing preserves Git worktree gitdir behavior" {
+    setup_identity_routing
+    env -i HOME="$TEST_HOME" PATH="/usr/bin:/bin" GIT_CONFIG_NOSYSTEM=1 \
+        git -C "${TEST_HOME}/fictional/beta/project" worktree add -q --orphan \
+        "${TEST_HOME}/fictional/other/linked-worktree"
+    env -i HOME="$TEST_HOME" PATH="/usr/bin:/bin" GIT_CONFIG_NOSYSTEM=1 \
+        git -C "${TEST_HOME}/fictional/beta/project" worktree add -q --orphan \
+        "${TEST_HOME}/fictional/beta/linked-worktree"
+    [[ "$(repo_email "${TEST_HOME}/fictional/other/linked-worktree")" == work@example.invalid ]]
+    secrets NS_BOOTSTRAP_GIT_CONFIG_MODE=external
+    [[ "$status" -eq 0 ]]
+    [[ "$(repo_email "${TEST_HOME}/fictional/other/linked-worktree")" == work@example.invalid ]]
+    [[ "$(repo_email "${TEST_HOME}/fictional/beta/linked-worktree")" == work@example.invalid ]]
+    run repo_email "${TEST_HOME}/fictional/other/project"
+    [[ "$status" -eq 1 ]]
+}
+
+@test "managed work identity detects conditional routing in an included Git file" {
+    mkdir -p "${TEST_HOME}/.config/git"
+    printf '[include]\n\tpath = %s\n' "${TEST_HOME}/.config/git/routing" > "${TEST_HOME}/.config/git/config"
+    printf '[includeIf "gitdir:~/example/"]\n\tpath = ~/identity\n' > "${TEST_HOME}/.config/git/routing"
+    secrets
+    [[ "$status" -ne 0 && "$output" == *"conditional Git includes"* ]]
+    [[ ! -e "$WORK_FILE" ]]
+}
+
+@test "managed work identity checks both XDG and home Git configuration" {
+    mkdir -p "${TEST_HOME}/.config/git"
+    printf '[includeIf "gitdir:~/one/"]\n\tpath = ~/one\n' > "${TEST_HOME}/.config/git/config"
+    printf '[includeIf "gitdir:~/two/"]\n\tpath = ~/two\n' > "${TEST_HOME}/.gitconfig"
+    secrets
+    [[ "$status" -eq 2 && "$output" == *"conditional Git includes"* ]]
+    [[ ! -e "$WORK_FILE" ]]
+    printf '[user]\n\tname = Example\n' > "${TEST_HOME}/.gitconfig"
+    secrets
+    [[ "$status" -eq 2 && "$output" == *"conditional Git includes"* ]]
+    [[ ! -e "$WORK_FILE" ]]
+    printf '[user]\n\tname = Example\n' > "${TEST_HOME}/.config/git/config"
+    printf '[includeIf "gitdir:~/two/"]\n\tpath = ~/two\n' > "${TEST_HOME}/.gitconfig"
+    secrets
+    [[ "$status" -eq 2 && "$output" == *"conditional Git includes"* ]]
+    [[ ! -e "$WORK_FILE" ]]
+}
+
+@test "managed work identity fails if Git configuration cannot be inspected" {
+    mkdir -p "${TEST_HOME}/.config/git"
+    printf '[broken\n' > "${TEST_HOME}/.config/git/config"
+    secrets
+    [[ "$status" -ne 0 && "$output" == *"cannot inspect Git configuration"* ]]
+    [[ ! -e "$WORK_FILE" ]]
+}
+
+@test "direct identity setup rejects an invalid Git configuration mode" {
+    secrets NS_BOOTSTRAP_GIT_CONFIG_MODE=unexpected
+    [[ "$status" -eq 2 && "$output" == *"NS_BOOTSTRAP_GIT_CONFIG_MODE must be managed or external"* ]]
+    [[ ! -e "$WORK_FILE" && ! -e "${TEST_HOME}/.config/git/config" ]]
+}
+
 @test "the work identity lands in its own file, included from ~/.config/git/config" {
     secrets
     [[ "$status" -eq 0 ]]

@@ -31,9 +31,34 @@ A bad value stops `bootstrap.sh` with exit status 2 and names the setting.
 | `NS_BOOTSTRAP_OP_VAULT` | a vault name | `Personal` | The 1Password vault for the `ns-bootstrap` item. A business account's own vault is usually `Employee`. |
 | `NS_BOOTSTRAP_OP_ACCOUNT` | an account | unset | Which 1Password account `op` uses (set as `OP_ACCOUNT`). |
 | `NS_BOOTSTRAP_SECRETS_PROVIDER` | `none`, `1password` | `none` (work only) | Work: `1password` also keeps the work name, email and key in the item's `Git Work` section. A failing `op` only warns. |
+| `NS_BOOTSTRAP_GIT_CONFIG_MODE` | `managed`, `external` | `managed` (work only) | `managed` sets up the work identity; `external` leaves identity configuration to you. |
 | `NS_BOOTSTRAP_GIT_NAME`, `NS_BOOTSTRAP_GIT_EMAIL` | text | unset (work only) | The work identity, so `secrets/work-secrets.sh --yes` needs no prompts. |
 | `NS_BOOTSTRAP_GIT_SIGNING` | `none`, `ssh-file`, `1password`, `gpg` | `none` (work only) | How work commits are signed. |
 | `NS_BOOTSTRAP_GIT_SIGNING_KEY` | key file, public key, or GPG key ID | unset (work only) | The key for the signing method. |
+
+### Externally managed Git identities
+
+If Git identities are routed by directory or maintained elsewhere, set
+`NS_BOOTSTRAP_GIT_CONFIG_MODE=external` in the settings file or environment.
+The work identity setup then does not prompt, write its Git identity file, or
+add an include. Configure and maintain the routes, signing, and any `ghq` roots
+separately. Bootstrap's Git hooks are configured independently of this setting.
+
+External mode does not remove an existing ns-bootstrap include or identity file:
+check effective settings with `git config --show-origin --get user.email` in
+each relevant repository and review any existing include before changing it.
+Git's `includeIf gitdir:` matches the Git directory, which can be in a different
+location from a linked worktree's checkout. Verify worktrees and unmatched
+repositories as well as ordinary repositories.
+
+In managed mode, work identity setup refuses conditional Git includes visible
+from the home directory, even if they are unrelated to identity. An automated
+bootstrap with both identity values set checks before making changes; an
+interactive setup checks when the identity step runs. The check is conservative
+but not exhaustive: repository-specific configuration and includes nested
+behind conditions not active from home may not be visible. Check effective
+settings in each repository before committing. A Git inspection error stops
+managed identity setup rather than assuming it is safe.
 
 ## Git keys
 

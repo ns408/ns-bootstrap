@@ -13,6 +13,7 @@
 # NS_BOOTSTRAP_OP_ACCOUNT=my-company.1password.com
 
 # --- Work git identity (work profile) ---
+# NS_BOOTSTRAP_GIT_CONFIG_MODE=external
 # NS_BOOTSTRAP_SECRETS_PROVIDER=none
 # NS_BOOTSTRAP_GIT_NAME="Your Name"
 # NS_BOOTSTRAP_GIT_EMAIL=you@company.example

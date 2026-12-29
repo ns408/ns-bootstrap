@@ -153,6 +153,75 @@ normalised() {
     [[ "$(git config --file "${TEST_HOME}/.config/git/config" --get-all include.path)" == "~/.config/ns-bootstrap/gitconfig" ]]
 }
 
+@test "an automated managed work run detects conditional routing before making changes" {
+    mkdir -p "${TEST_HOME}/.config/git"
+    printf '[includeIf "gitdir:~/work/"]\n\tpath = ~/identity\n' > "${TEST_HOME}/.config/git/config"
+    cp "${TEST_HOME}/.config/git/config" "${TEST_HOME}/before"
+    NS_BOOTSTRAP_GIT_NAME="Example Person" NS_BOOTSTRAP_GIT_EMAIL="person@work.example.com" \
+        bootstrap --profile work --yes
+    [[ "$status" -eq 2 && "$output" == *"conditional Git includes"* ]]
+    cmp "${TEST_HOME}/before" "${TEST_HOME}/.config/git/config"
+    [[ ! -e "${TEST_HOME}/.config/ns-bootstrap/profile" && ! -e "${TEST_HOME}/.zshrc" ]]
+    [[ ! -e "$STUB_LOG" ]]
+}
+
+@test "an automated managed work run stops if Git configuration is malformed" {
+    mkdir -p "${TEST_HOME}/.config/git"
+    printf '[broken\n' > "${TEST_HOME}/.config/git/config"
+    NS_BOOTSTRAP_GIT_NAME="Example Person" NS_BOOTSTRAP_GIT_EMAIL="person@work.example.com" \
+        bootstrap --profile work --yes
+    [[ "$status" -eq 2 && "$output" == *"cannot inspect Git configuration"* ]]
+    [[ ! -e "${TEST_HOME}/.config/ns-bootstrap/profile" && ! -e "${TEST_HOME}/.zshrc" && ! -e "$STUB_LOG" ]]
+}
+
+@test "an externally managed work run skips Git identity setup and reports it" {
+    mkdir -p "${TEST_HOME}/.config/git"
+    printf '[includeIf "gitdir:~/work/"]\n\tpath = ~/identity\n' > "${TEST_HOME}/.config/git/config"
+    NS_BOOTSTRAP_GIT_CONFIG_MODE=external NS_BOOTSTRAP_GIT_NAME="Example Person" \
+        NS_BOOTSTRAP_GIT_EMAIL="person@work.example.com" bootstrap --profile work --yes
+    [[ "$status" -eq 0 && "$output" == *"Git identity is externally managed"* ]]
+    [[ "$output" == *"Auto-confirmed (--yes)"* && "$output" != *"Work git identity ready"* ]]
+    [[ ! -e "${TEST_HOME}/.config/ns-bootstrap/gitconfig" ]]
+    [[ -z "$(git config --file "${TEST_HOME}/.config/git/config" --get include.path 2>/dev/null)" ]]
+}
+
+@test "dotfiles-only checks routing before an automated work identity setup" {
+    mkdir -p "${TEST_HOME}/.config/git"
+    printf '[includeIf "gitdir:~/work/"]\n\tpath = ~/identity\n' > "${TEST_HOME}/.config/git/config"
+    NS_BOOTSTRAP_GIT_NAME="Example Person" NS_BOOTSTRAP_GIT_EMAIL="person@work.example.com" \
+        bootstrap --profile work --dotfiles-only --yes
+    [[ "$status" -eq 2 && "$output" == *"conditional Git includes"* ]]
+    [[ ! -e "${TEST_HOME}/.config/ns-bootstrap/profile" && ! -e "${TEST_HOME}/.zshrc" ]]
+}
+
+@test "relink does not check conditional identity routing" {
+    mkdir -p "${TEST_HOME}/.config/git"
+    printf '[includeIf "gitdir:~/work/"]\n\tpath = ~/identity\n' > "${TEST_HOME}/.config/git/config"
+    NS_BOOTSTRAP_GIT_NAME="Example Person" NS_BOOTSTRAP_GIT_EMAIL="person@work.example.com" \
+        bootstrap --profile work --relink --yes
+    [[ "$status" -eq 0 && "$output" == *"Relink complete"* ]]
+    [[ ! -e "${TEST_HOME}/.config/ns-bootstrap/gitconfig" ]]
+}
+
+@test "work dry run reports an externally managed Git identity" {
+    NS_BOOTSTRAP_GIT_CONFIG_MODE=external bootstrap --profile work --dry-run
+    [[ "$status" -eq 0 && "$output" == *"Git identity: externally managed"* ]]
+    [[ "$output" != *"Git identity: the work name and email"* ]]
+}
+
+@test "work dry run reports a managed identity routing conflict without exposing its path" {
+    mkdir -p "${TEST_HOME}/.config/git"
+    printf '[includeIf "gitdir:~/private-example/"]\n\tpath = ~/private-identity\n' > "${TEST_HOME}/.config/git/config"
+    bootstrap --profile work --dry-run
+    [[ "$status" -eq 0 && "$output" == *"Identity setup would stop:"* && "$output" == *"conditional Git includes"* ]]
+    [[ "$output" != *"private-example"* && "$output" != *"private-identity"* ]]
+}
+
+@test "work relink dry run reports identity unchanged" {
+    bootstrap --profile work --relink --dry-run
+    [[ "$status" -eq 0 && "$output" == *"Git identity: unchanged (--relink)."* ]]
+}
+
 @test "with no npm or pip config, a work run copies them in as files you own" {
     bootstrap --profile work --yes
     [[ "$status" -eq 0 ]]

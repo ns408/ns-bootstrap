@@ -9,6 +9,7 @@
 # Values come from the environment, then ~/.config/ns-bootstrap/settings, then
 # a prompt (install/lib/settings.sh):
 #   NS_BOOTSTRAP_GIT_NAME, NS_BOOTSTRAP_GIT_EMAIL
+#   NS_BOOTSTRAP_GIT_CONFIG_MODE   managed (default) or external
 #   NS_BOOTSTRAP_GIT_SIGNING       none (default), ssh-file, 1password or gpg
 #   NS_BOOTSTRAP_GIT_SIGNING_KEY   key file, public key, or GPG key ID
 #   NS_BOOTSTRAP_SECRETS_PROVIDER  none (default) or 1password, to keep the
@@ -44,6 +45,15 @@ fail() {                   # stderr, so it shows even inside $(...)
     log_error "$1" >&2
     exit 2
 }
+
+case "$(ns_setting NS_BOOTSTRAP_GIT_CONFIG_MODE work)" in
+    external)
+        log_info "Work Git identity is externally managed; existing Git configuration is unchanged."
+        exit 0
+        ;;
+    managed) ns_check_managed_git_identity || exit 2 ;;
+    *) fail "NS_BOOTSTRAP_GIT_CONFIG_MODE must be managed or external" ;;
+esac
 
 # ask LABEL CURRENT SETTING: the setting's value, else a prompt (CURRENT as default)
 ask() {
