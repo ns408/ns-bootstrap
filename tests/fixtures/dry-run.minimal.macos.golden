@@ -15,6 +15,7 @@ Profile:  minimal
 
 Would install:
   Brewfile: @ROOT@/packages/Brewfile.minimal (N packages)
+  Self-updating apps: @ROOT@/packages/Brewfile.self-updating (N packages)
   Modern CLI tools via install-modern-tools.sh
 
 Would symlink:

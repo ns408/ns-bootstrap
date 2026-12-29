@@ -41,6 +41,7 @@ formulae() {
 
 @test "every profile installs gitleaks, which the pre-push hook requires" {
     for f in "${PACKAGES}"/Brewfile.*; do
+        [[ "$f" == *.self-updating ]] && continue   # apps added to a profile, not a profile
         grep -qx 'brew "gitleaks"' "$f" || { echo "No gitleaks in ${f##*/}"; false; }
     done
 }

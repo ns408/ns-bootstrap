@@ -37,6 +37,113 @@ symlink_file() {
     log_info "Linked: ${dest} -> ${src}"
 }
 
+# --- Admin mode: nothing loaded from another account's folder --------------
+#
+# In a two-account setup the clone belongs to the daily account, so a link into
+# it lets anything running as the daily account run code as the admin. Admin
+# mode copies what the shell loads to ADMIN_COPY, a folder the admin owns, and
+# everything is linked into that copy instead.
+
+owned_by_another() {       # DIR: true if DIR belongs to another account
+    local owner
+    owner="$(stat -c %u "$1" 2>/dev/null || stat -f %u "$1" 2>/dev/null)" || return 1
+    [[ "$owner" != "$(id -u)" ]]
+}
+
+# Print each PATH under HOME that leads out of HOME, or to a file that another
+# account (root aside) owns or that group or others can write. Fails if any does.
+foreign_paths() {          # PATH...
+    local p real home bad=0
+    home="$(cd "$HOME" && pwd -P)"
+    for p in "$@"; do
+        p="${HOME}/${p}"
+        [[ -e "$p" || -L "$p" ]] || continue
+        if ! real="$(realpath "$p" 2>/dev/null)"; then
+            echo "${p} -> $(readlink "$p") (dangling)"
+            bad=1
+        elif [[ "$real" != "${home}"/* ]]; then
+            echo "${p} -> ${real} (outside your home)"
+            bad=1
+        elif [[ -n "$(find "$real" -maxdepth 0 \( ! -user "$(id -u)" ! -user 0 -o -perm -g+w -o -perm -o+w \))" ]]; then
+            echo "${p}: another account owns it or can write to it"
+            bad=1
+        fi
+    done
+    return "$bad"
+}
+
+# Folders bootstrap writes through, and files a login shell, git, vim, tmux,
+# npm or pip loads.
+# shellcheck disable=SC2034  # read by the caller
+ADMIN_FOLDERS=(.config .config/git .config/git/hooks .config/pip .config/atuin .config/mise .config/mise/conf.d .config/ns-bootstrap .local .local/share)
+# shellcheck disable=SC2034
+ADMIN_FILES=(.zshenv .zprofile .zshrc .zlogin .zshrc.local .oh-my-zsh .fzf.zsh .inputrc .vimrc .vim .tmux.conf .npmrc
+    .gitconfig .gitignore_global .config/git/config .config/git/hooks .config/starship.toml .config/atuin/config.toml
+    .config/pip/pip.conf .config/mise .config/mise/config.toml .config/mise/conf.d .config/ns-bootstrap/config .config/ns-bootstrap/settings .local/share/ns-bootstrap)
+
+# Copy the parts of the clone at SRC that are used after bootstrap to DEST,
+# writable by this account only. Prints what differs from the last copy, which
+# moves to BACKUP_DIR.
+install_admin_copy() {     # SRC DEST
+    local src="$1" dest="$2" part tmp links
+    mkdir -p "$(dirname "$dest")"
+    tmp="$(mktemp -d "${dest}.XXXXXX")"
+    for part in dotfiles install packages scripts secrets shell; do
+        cp -R "${src}/${part}" "${tmp}/"
+    done
+    # A link would lead back out of the copy, to a file someone else may own.
+    links="$(find "$tmp" -type l)"
+    if [[ -n "$links" ]]; then
+        log_error "The clone holds symlinks, which the admin copy must not follow:"
+        echo "${links//"$tmp"/$src}"
+        rm -rf "$tmp"
+        return 1
+    fi
+    chmod -R go-w "$tmp"
+    if [[ "$OSTYPE" == darwin* ]]; then chmod -RN "$tmp"; fi   # no inherited ACLs
+
+    if [[ -L "$dest" ]]; then
+        rm "$dest"
+    elif [[ -d "$dest" ]]; then
+        # Replaced even when the content matches: the comparison follows links
+        # and ignores permissions, so either could have changed underneath.
+        if diff -r "$dest" "$tmp" >/dev/null; then
+            rm -rf "${dest:?}"
+            mv "$tmp" "$dest"
+            log_info "Admin copy already current: ${dest}"
+            return 0
+        fi
+        log_info "Changed since the last admin copy:"
+        diff -rq "$dest" "$tmp" | sed -e "s|${tmp}|${src}|g" -e 's/^/    /' || true
+        if [[ "$BACKUP_CREATED" == false ]]; then
+            mkdir -p "$BACKUP_DIR"
+            BACKUP_CREATED=true
+            log_info "Backup directory: ${BACKUP_DIR}"
+        fi
+        mv "$dest" "${BACKUP_DIR}/ns-bootstrap"
+    fi
+    mv "$tmp" "$dest"
+    LINKS_CHANGED=$((LINKS_CHANGED + 1))
+    log_info "Copied ${src} -> ${dest}"
+}
+
+# Remove update agents in DIR whose script is outside this account's home: an
+# agent from an earlier run still points into the daily account's clone.
+remove_foreign_agents() {  # DIR
+    local plist script label
+    for plist in "$1"/com.*.update-daily.plist "$1"/com.*.update-interactive.plist; do
+        [[ -f "$plist" ]] || continue
+        script="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:1' "$plist" 2>/dev/null || true)"
+        # By the script's real folder: a path can start with this home and still
+        # lead through a link to the clone.
+        [[ "$(cd "$(dirname "$script")" 2>/dev/null && pwd -P)" == "$(cd "$HOME" && pwd -P)"/* && ! -L "$script" ]] && continue
+        label="$(basename "$plist" .plist)"
+        launchctl bootout "gui/$(id -u)/${label}" 2>/dev/null || true
+        rm -f "$plist"
+        log_info "Removed update agent ${label}: it ran ${script:-an unknown script}"
+    done
+}
+
 # --- Work profile: files on a company Mac stay where they are -------------
 #
 # ~/.zshrc and ~/.zprofile get one marked block at the top that sources

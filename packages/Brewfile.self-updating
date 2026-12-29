@@ -1,0 +1,33 @@
+# Apps that update themselves, for every profile except work.
+# bootstrap.sh installs each one, then has Homebrew forget it, so the app's own
+# updater and Homebrew never compete. List an app here or in a profile's
+# Brewfile, never both. Do not run brew bundle on this file: it would leave
+# Homebrew tracking them.
+
+# Messaging
+cask "signal"
+cask "whatsapp"
+cask "telegram"
+# Browsers
+cask "google-chrome"
+cask "brave-browser"
+cask "firefox"
+cask "microsoft-edge"
+cask "tor-browser"
+# Other apps
+cask "visual-studio-code"
+cask "1password"
+cask "docker-desktop"
+cask "google-drive"
+cask "slack"
+cask "zoom"
+cask "microsoft-teams"
+cask "microsoft-auto-update"
+cask "mullvad-vpn"
+cask "orbstack"
+cask "ghostty"
+cask "iterm2"
+cask "keka"
+cask "proxyman"
+cask "rectangle"
+cask "tunnelblick"
