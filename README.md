@@ -67,6 +67,20 @@ For a Mac your employer manages. It installs nothing personal and nothing that n
 
 Every file that changes is backed up to `~/.dotfiles-backup/<timestamp>/` first. A second run changes nothing, and the Mac is remembered as work, so a plain `./install/bootstrap.sh` stays on it.
 
+**A Brewfile of your own**
+
+Casks, taps and the company's preferred apps go in a Brewfile you keep outside this repository. Set `NS_BOOTSTRAP_BREWFILE_LOCAL` to its path (see [settings](docs/settings.md)) and bootstrap installs it after `Brewfile.work`. For example, a JDK and the AWS CLI's Session Manager plugin:
+
+```ruby
+# ~/.config/ns-bootstrap/Brewfile.company
+cask "corretto@25"             # Amazon's OpenJDK 25: java_home -v 25 and IntelliJ find it
+cask "session-manager-plugin"  # for aws ssm start-session
+```
+
+Both run a `.pkg` installer, which asks for an admin password. The work profile updates formulae only, so upgrade them yourself with `brew upgrade --cask`.
+
+A runtime a repository pins, such as Node or Terraform, comes from that repository's `mise.toml`: run `mise install` there. For a tool you want in every folder, `mise use --global <tool>@<version>`.
+
 **Undo it**
 
 1. Delete the block between `# >>> ns-bootstrap >>>` and `# <<< ns-bootstrap <<<` in `~/.zshrc` and `~/.zprofile`.
